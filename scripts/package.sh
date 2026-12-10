@@ -25,5 +25,6 @@ if [ -n "${NOTARY_PROFILE:-}" ]; then
     ditto -c -k --keepParent build/Islet.app "$ZIP"
 fi
 
-shasum -a 256 "$ZIP" | tee "$ZIP.sha256"
+# Checksum file names the zip without its folder, so `shasum -c` works next to the download.
+(cd dist && shasum -a 256 "$(basename "$ZIP")" | tee "$(basename "$ZIP").sha256")
 echo "✓ $ZIP"
