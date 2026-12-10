@@ -161,3 +161,14 @@ final class VolumeService: ObservableObject {
         }
     }
 }
+
+#if DEBUG
+extension VolumeService {
+    /// Used by the `--readme-shots` developer mode only.
+    func debugInject(level: Float, muted: Bool = false) {
+        self.level = level
+        isMuted = muted
+        isAvailable = true
+    }
+}
+#endif

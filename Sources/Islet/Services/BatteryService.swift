@@ -65,3 +65,15 @@ final class BatteryService: ObservableObject {
         hasBattery = false
     }
 }
+
+#if DEBUG
+extension BatteryService {
+    /// Used by the `--readme-shots` developer mode only.
+    func debugInject(level: Int, charging: Bool = false) {
+        hasBattery = true
+        self.level = level
+        isCharging = charging
+        isPluggedIn = charging
+    }
+}
+#endif

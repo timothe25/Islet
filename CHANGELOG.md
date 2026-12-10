@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.3.1
+
+- **Centre audio** : le pourcentage défile avec la même animation sur tous les curseurs (sortie, micro, sons système), plus seulement sur les applications.
+- **README** : captures de l'onglet Capture, de l'enregistrement et de la capture enregistrée.
+
 ## 1.3.0
 
 - **Capture d'écran** depuis l'île (nouvel onglet « Capture ») : écran, fenêtre ou zone en photo, écran ou zone en vidéo. Sélecteur de zone maison pour les vidéos et les captures retardées (dimensions en direct, zone déplaçable et mémorisée). Délai avec compte à rebours dans l'encoche, presse-papiers, curseur, micro, clics. Enregistrement visible dans l'encoche (point rouge et durée, clic pour arrêter) et dans la barre des menus. La capture terminée apparaît dans l'encoche, prête à être glissée vers une app, copiée, ouverte, mise sur l'étagère ou jetée.

@@ -36,6 +36,13 @@ enum ReadmeShots {
                   body: "Demain à 10:00 · Salle B204", date: Date().addingTimeInterval(-3600), isLive: false, canReply: false),
         ])
         vm.debugStartTimer(25 * 60, remaining: 17 * 60 + 42)
+        // Fixed values rather than this Mac's live battery and volume.
+        vm.battery.debugInject(level: 76)
+        vm.volume.debugInject(level: 0.55)
+        let shot = ScreenCaptureService.Capture(
+            url: URL(fileURLWithPath: "/tmp/Capture d’écran 2026-12-11 à 10.24.18.png"),
+            thumbnail: screenshot(), isVideo: false, date: Date())
+        vm.capture.debugInject(shot)
 
         var dark = IslandTheme()
         dark.accent = .artwork
@@ -55,6 +62,9 @@ enum ReadmeShots {
             ("closed-airpods", .closed, .audioDevice(name: "AirPods Pro", symbol: "airpods.pro"), .home, dark),
             ("closed-timer", .closed, .timer, .home, dark),
             ("closed-volume", .closed, .volume(level: 0.62, muted: false), .home, dark),
+            ("closed-recording", .closed, .recording(started: Date().addingTimeInterval(-47)), .home, dark),
+            ("closed-captured", .closed, .captured(id: shot.id), .home, dark),
+            ("open-capture", .open, .media, .capture, dark),
         ]
         for (name, status, compact, tab, theme) in scenes {
             vm.themeStore.debugSet(theme)
@@ -131,6 +141,19 @@ enum ReadmeShots {
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
         try? png.write(to: directory.appendingPathComponent("\(name).png"))
+    }
+
+    /// A fake desktop screenshot for the "capture saved" card.
+    private static func screenshot() -> NSImage {
+        let image = NSImage(size: NSSize(width: 480, height: 300))
+        image.lockFocus()
+        NSGradient(colors: [NSColor.systemTeal, NSColor.systemIndigo])?.draw(in: NSRect(x: 0, y: 0, width: 480, height: 300), angle: -30)
+        NSColor.white.withAlphaComponent(0.85).setFill()
+        NSBezierPath(roundedRect: NSRect(x: 60, y: 50, width: 300, height: 190), xRadius: 12, yRadius: 12).fill()
+        NSColor.black.withAlphaComponent(0.12).setFill()
+        NSRect(x: 60, y: 220, width: 300, height: 20).fill()
+        image.unlockFocus()
+        return image
     }
 
     private static func artwork() -> NSImage {

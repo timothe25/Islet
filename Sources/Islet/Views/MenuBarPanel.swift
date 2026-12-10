@@ -180,6 +180,9 @@ private struct LevelRow: View {
     var onChange: (Double) -> Void
     var onCommit: (Double) -> Void = { _ in }
 
+    @State private var shownPercent = 0
+    private var percent: Int { Int((level * 100).rounded()) }
+
     var body: some View {
         HStack(spacing: 10) {
             Button { onMute?() } label: {
@@ -196,12 +199,18 @@ private struct LevelRow: View {
 
             CapsuleSlider(value: level, tint: tint, onChange: onChange, onCommit: onCommit)
 
-            Text("\(Int((level * 100).rounded())) %")
+            Text("\(shownPercent) %")
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 38, alignment: .trailing)
-                .contentTransition(.numericText())
+                .contentTransition(.numericText(value: Double(shownPercent)))
         }
+        // Same rolling digits on every row: the change is wrapped in an explicit animation,
+        // whatever transaction the level arrived in (app rows used to get one from the list).
+        .onChange(of: percent) { _, new in
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { shownPercent = new }
+        }
+        .onAppear { shownPercent = percent }
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
         .animation(.easeOut(duration: 0.15), value: muted)

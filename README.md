@@ -34,6 +34,8 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 | ![Appareil audio connecté](docs/images/closed-airpods.png) | **Appareil audio** : modèle 3D animé (écouteurs, casque, enceinte, Mac…) à la connexion. |
 | ![Minuteur](docs/images/closed-timer.png) | **Minuteur** : anneau de progression et compte à rebours. Son et cloche à la fin. |
 | ![Volume](docs/images/closed-volume.png) | **Volume, batterie, écran verrouillé** : HUD de volume, animation de recharge, cadenas qui s'ouvre au déverrouillage. |
+| ![Enregistrement de l'écran](docs/images/closed-recording.png) | **Enregistrement** : point rouge et durée pendant une vidéo de l'écran. Un clic l'arrête. |
+| ![Capture enregistrée](docs/images/closed-captured.png) | **Capture enregistrée** : la vignette tombe dans l'encoche, prête à être glissée vers une app. |
 
 ### Dans l'île ouverte
 
@@ -41,6 +43,8 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 |---|---|
 | ![Onglet Notifications](docs/images/open-notifications.png) | ![Onglet Minuteur](docs/images/open-timer.png) |
 | Cartes Liquid Glass. **Répondez directement** (Messages, WhatsApp, Slack…), ouvrez ou retirez. | Préréglages de 1 à 25 min, +1 min, pause. |
+
+![Onglet Capture](docs/images/open-capture.png)
 
 - **Accueil** : lecteur complet (pochette au format réel, barre de progression déplaçable, volume) et calendrier de la semaine avec les événements du jour.
 - **Étagère** : glissez des fichiers sur l'encoche pour les garder sous la main, puis glissez-les ailleurs ou envoyez-les par AirDrop.
