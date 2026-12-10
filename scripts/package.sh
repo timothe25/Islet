@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Produces a distributable zip + SHA-256 checksum for a GitHub release.
+# Produces the release files: an installer disk image (.dmg) and a zip, each with a
+# SHA-256 checksum.
 #
 # For a release that opens without Gatekeeper warnings, sign with a Developer ID
 # and notarize (requires an Apple Developer account):
@@ -28,3 +29,11 @@ fi
 # Checksum file names the zip without its folder, so `shasum -c` works next to the download.
 (cd dist && shasum -a 256 "$(basename "$ZIP")" | tee "$(basename "$ZIP").sha256")
 echo "✓ $ZIP"
+
+"./scripts/make-dmg.sh"
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+    DMG="dist/Islet-$VERSION.dmg"
+    xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$DMG"
+    (cd dist && shasum -a 256 "$(basename "$DMG")" | tee "$(basename "$DMG").sha256")
+fi

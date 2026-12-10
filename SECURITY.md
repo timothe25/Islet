@@ -34,7 +34,7 @@ Les releases sont signées avec le Hardened Runtime mais **pas notarisées** (la
 Chaque release fournit un fichier `.sha256` :
 
 ```bash
-shasum -a 256 -c Islet-1.0.0.zip.sha256
+shasum -a 256 -c Islet-1.0.0.dmg.sha256   # ou Islet-1.0.0.zip.sha256
 codesign -dv --entitlements - /Applications/Islet.app   # liste exacte des droits
 ```
 

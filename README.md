@@ -20,7 +20,7 @@ Libre, open source, native et légère.
 
 Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la manière de la Dynamic Island de l'iPhone : la musique en cours, vos notifications (avec réponse directe), un minuteur, le calendrier, le volume, la batterie, vos AirPods et une étagère de fichiers. Tout est animé avec des ressorts fluides, et l'app consomme **environ 0 % de CPU au repos**.
 
-> 🇬🇧 *English summary: Islet is a free, open-source, native macOS app that turns the MacBook notch into a Dynamic Island: now playing, notifications with inline replies, timer, calendar, volume/battery/AirPods activities, a file shelf, and full theming (light/dark, Liquid Glass, accent colours). macOS 14+, Apple Silicon and Intel. The interface is in French.*
+> *English summary: Islet is a free, open-source, native macOS app that turns the MacBook notch into a Dynamic Island: now playing, notifications with inline replies, timer, calendar, volume/battery/AirPods activities, a file shelf, and full theming (light/dark, Liquid Glass, accent colours). macOS 14+, Apple Silicon and Intel. The interface is in French.*
 
 ## Fonctionnalités
 
@@ -28,12 +28,12 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 
 | | |
 |---|---|
-| ![Lecture en cours](docs/images/closed-media.png) | 🎵 **Lecture en cours** : pochette à gauche, égaliseur animé à droite (Musique et Spotify). |
-| ![Aperçu du morceau](docs/images/closed-track.png) | 👀 **Aperçu du morceau** : au changement de piste, le titre et l'artiste glissent sous la caméra. |
-| ![Notification](docs/images/closed-notification.png) | 🔔 **Notifications** : l'expéditeur et le message apparaissent à leur arrivée. Un clic ouvre la liste. |
-| ![Appareil audio connecté](docs/images/closed-airpods.png) | 🎧 **Appareil audio** : modèle 3D animé (écouteurs, casque, enceinte, Mac…) à la connexion. |
-| ![Minuteur](docs/images/closed-timer.png) | ⏱️ **Minuteur** : anneau de progression et compte à rebours. Son et cloche à la fin. |
-| ![Volume](docs/images/closed-volume.png) | 🔊 **Volume, batterie, écran verrouillé** : HUD de volume, animation de recharge, cadenas qui s'ouvre au déverrouillage. |
+| ![Lecture en cours](docs/images/closed-media.png) | **Lecture en cours** : pochette à gauche, égaliseur animé à droite (Musique et Spotify). |
+| ![Aperçu du morceau](docs/images/closed-track.png) | **Aperçu du morceau** : au changement de piste, le titre et l'artiste glissent sous la caméra. |
+| ![Notification](docs/images/closed-notification.png) | **Notifications** : l'expéditeur et le message apparaissent à leur arrivée. Un clic ouvre la liste. |
+| ![Appareil audio connecté](docs/images/closed-airpods.png) | **Appareil audio** : modèle 3D animé (écouteurs, casque, enceinte, Mac…) à la connexion. |
+| ![Minuteur](docs/images/closed-timer.png) | **Minuteur** : anneau de progression et compte à rebours. Son et cloche à la fin. |
+| ![Volume](docs/images/closed-volume.png) | **Volume, batterie, écran verrouillé** : HUD de volume, animation de recharge, cadenas qui s'ouvre au déverrouillage. |
 
 ### Dans l'île ouverte
 
@@ -49,8 +49,11 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 
 ### 1. Télécharger
 
-1. Ouvrez la page [**Releases**](../../releases/latest) et téléchargez `Islet-x.y.z.zip`.
-2. Double-cliquez le zip, puis glissez **Islet.app** dans le dossier **Applications**.
+1. Ouvrez la page [**Releases**](../../releases/latest) et téléchargez **`Islet-x.y.z.dmg`**.
+2. Ouvrez le fichier `.dmg`, puis glissez **Islet** sur le raccourci **Applications** dans la fenêtre qui apparaît.
+3. Éjectez le disque « Islet » (clic droit → Éjecter).
+
+Une version `.zip` est aussi disponible : décompressez-la et glissez **Islet.app** dans **Applications**.
 
 ### 2. Premier lancement
 
@@ -138,7 +141,8 @@ open build/Islet.app
 |---|---|
 | `scripts/build.sh` | Compile en release, assemble le bundle et le signe (Hardened Runtime). |
 | `scripts/setup-signing.sh` | **Recommandé pour développer.** Crée un certificat local pour que les autorisations macOS (Accessibilité…) survivent aux recompilations. |
-| `scripts/package.sh` | Produit le zip et son SHA-256 pour une release (notarisation possible avec un Developer ID). |
+| `scripts/package.sh` | Produit les fichiers d'une release : le `.dmg` d'installation et le `.zip`, avec leur SHA-256 (notarisation possible avec un Developer ID). |
+| `scripts/make-dmg.sh` | Crée le `.dmg` seul, avec sa fenêtre d'installation (fond, raccourci Applications, icône de volume). |
 | `scripts/make-icon.swift` | Génère l'icône de l'app. |
 
 Outils de développement (builds debug) :
