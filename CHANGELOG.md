@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 1.2.0
+
+- **Centre audio** dans la barre des menus (clic sur l'icône d'Islet) : lecture en cours, volume et appareil de sortie, micro (gain, mute, choix du micro), volume propre à Musique et Spotify avec mute, volume des alertes. Clic droit : menu classique.
+- L'île est parfaitement centrée sur la caméra (macOS déclare des zones de menu asymétriques d'un point).
+
 ## 1.1.0
 
 - **Mises à jour automatiques** : Islet annonce les nouvelles versions dans l'encoche et s'installe en un clic (empreinte et signature vérifiées), puis se relance.

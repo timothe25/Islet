@@ -30,10 +30,14 @@ extension NSScreen {
 
     var notchMetrics: NotchMetrics {
         if reportsNotch, let left = auxiliaryTopLeftArea, let right = auxiliaryTopRightArea {
-            let width = frame.width - left.width - right.width
+            // The camera housing sits exactly in the middle of the screen, but the menu bar
+            // areas around it can differ by a point (e.g. 763 vs 762 pt): centre on the
+            // screen and take the wider half on both sides, so the island is symmetric.
+            let center = frame.midX
+            let halfWidth = max(center - (frame.minX + left.width), (frame.maxX - right.width) - center)
             let metrics = NotchMetrics(
-                size: CGSize(width: width + Self.notchOverscan.width, height: safeAreaInsets.top + Self.notchOverscan.height),
-                centerX: frame.minX + left.width + width / 2,
+                size: CGSize(width: halfWidth * 2 + Self.notchOverscan.width, height: safeAreaInsets.top + Self.notchOverscan.height),
+                centerX: center,
                 hasHardwareNotch: true
             )
             NotchCache.store(metrics, for: self)

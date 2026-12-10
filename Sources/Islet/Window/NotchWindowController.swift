@@ -179,7 +179,10 @@ final class NotchWindowController {
         // Locked: keep plenty of room around the island, in case a resize reaches the lock
         // screen late (the window is transparent and nothing is clicked there).
         if viewModel.lock.isLocked { margin.width = max(margin.width, 80) }
-        return CGSize(width: ceil(island.width + margin.width * 2), height: ceil(island.height + margin.height))
+        // Even width: centring it on the notch then never needs rounding (which shifted the
+        // island by half a point to one side).
+        let width = ceil((island.width + margin.width * 2) / 2) * 2
+        return CGSize(width: width, height: ceil(island.height + margin.height))
     }
 
     private func layoutChanged() {

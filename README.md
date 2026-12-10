@@ -105,7 +105,21 @@ Islet vérifie au lancement puis toutes les 6 heures. Réglages : **Réglages d'
 | Balayer à gauche / à droite sur l'encoche | Morceau suivant / précédent |
 | Glisser des fichiers sur l'encoche | Les range dans l'étagère |
 
-Les réglages s'ouvrent avec la roue dentée de l'île ou l'icône d'Islet dans la barre des menus.
+Les réglages s'ouvrent avec la roue dentée de l'île ou depuis l'icône d'Islet dans la barre des menus.
+
+### Centre audio
+
+Un clic sur l'icône d'Islet dans la barre des menus ouvre un panneau pour tout régler sans ouvrir les Réglages Système :
+
+- **Lecture en cours** : pochette, titre, commandes.
+- **Sortie** : volume, coupure du son et choix de l'appareil (haut-parleurs, AirPods, écran…).
+- **Entrée** : gain et coupure du micro, choix du micro.
+- **Applications** : volume propre à Musique et à Spotify, avec coupure.
+- **Sons système** : volume des alertes.
+
+Un clic droit sur l'icône affiche le menu classique (ouvrir l'île, réglages, quitter).
+
+![Centre audio de la barre des menus](docs/images/menu-bar-panel.png)
 
 ## Personnalisation
 

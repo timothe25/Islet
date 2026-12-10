@@ -132,7 +132,7 @@ final class VolumeService: ObservableObject {
         return status == noErr ? device : AudioObjectID(kAudioObjectUnknown)
     }
 
-    private static func name(of device: AudioObjectID) -> String {
+    static func name(of device: AudioObjectID) -> String {
         var address = address(kAudioObjectPropertyName)
         var name: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
@@ -141,7 +141,7 @@ final class VolumeService: ObservableObject {
         return value as String
     }
 
-    private static func symbol(for device: AudioObjectID, name: String) -> String {
+    static func symbol(for device: AudioObjectID, name: String) -> String {
         let lowered = name.lowercased()
         if lowered.contains("airpods max") { return "airpods.max" }
         if lowered.contains("airpods pro") { return "airpods.pro" }

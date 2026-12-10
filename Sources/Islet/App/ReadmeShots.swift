@@ -89,6 +89,26 @@ enum ReadmeShots {
         .padding(12)
         .background(Color(white: 0.12))
         save(previews, "themes", in: directory)
+        // Menu bar panel, light and dark.
+        vm.themeStore.debugSet(IslandTheme())
+        let apps = AppVolumeService()
+        apps.debugInject([.init(id: "com.apple.Music", name: "Musique", level: 0.72, muted: false),
+                          .init(id: "com.spotify.client", name: "Spotify", level: 0, muted: true)], alert: 0.45)
+        let devices = AudioDeviceStore()
+        let panel = HStack(alignment: .top, spacing: 16) {
+            ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
+                MenuBarPanel(vm: vm, media: vm.media, volume: vm.volume, devices: devices, apps: apps,
+                             themeStore: vm.themeStore, openSettings: {}, quit: {})
+                    .background(scheme == .dark ? Color(white: 0.16) : Color(white: 0.96))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .environment(\.colorScheme, scheme)
+            }
+        }
+        .padding(16)
+        .background(LinearGradient(colors: [Color(red: 0.3, green: 0.4, blue: 0.7), Color(red: 0.8, green: 0.55, blue: 0.65)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+        save(panel, "menu-bar-panel", in: directory)
+
         print("README screenshots written to \(directory.path)")
     }
 
@@ -106,7 +126,7 @@ enum ReadmeShots {
     }
 
     private static func save<Content: View>(_ view: Content, _ name: String, in directory: URL) {
-        let renderer = ImageRenderer(content: view.environment(\.colorScheme, .dark))
+        let renderer = ImageRenderer(content: view)
         renderer.scale = 2
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
