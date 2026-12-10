@@ -19,9 +19,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.0</string>
+	<string>1.3.0</string>
 	<key>CFBundleVersion</key>
-	<string>3</string>
+	<string>4</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
@@ -30,6 +30,8 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Islet contrôle Musique et Spotify (lecture, pause, morceau suivant, pochette) et utilise Messages uniquement pour envoyer les réponses que vous tapez dans l'encoche.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Islet enregistre le son du micro uniquement pendant un enregistrement de l'écran, si vous activez l'option « Micro ».</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Islet affiche vos événements du jour dans l'encoche. Vos données restent sur votre Mac.</string>
 	<key>NSCalendarsUsageDescription</key>

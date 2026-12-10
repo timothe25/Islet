@@ -44,6 +44,7 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 
 - **Accueil** : lecteur complet (pochette au format réel, barre de progression déplaçable, volume) et calendrier de la semaine avec les événements du jour.
 - **Étagère** : glissez des fichiers sur l'encoche pour les garder sous la main, puis glissez-les ailleurs ou envoyez-les par AirDrop.
+- **Capture** : toutes les captures de macOS en un clic. Photo de l'écran, d'une fenêtre ou d'une zone ; vidéo de l'écran ou d'une zone. Délai (3, 5 ou 10 s, avec compte à rebours dans l'encoche), copie dans le presse-papiers, curseur, micro, clics. Pendant un enregistrement, l'encoche affiche un point rouge et la durée : un clic dessus l'arrête. La capture « tombe » ensuite dans l'encoche ; glissez sa vignette vers n'importe quelle app. Les fichiers vont dans le dossier choisi pour les captures de macOS (⇧⌘5 › Options).
 
 ## Installation
 
@@ -82,6 +83,8 @@ Islet fonctionne sans rien autoriser. Chaque fonction ne demande son autorisatio
 | Calendrier | **Calendriers** | Quand vous cliquez sur « Autoriser l'accès » dans l'île |
 | Notifications et réponses | **Accessibilité** | Quand vous cliquez sur « Autoriser l'accès » dans l'onglet Notifications |
 | Répondre à un iMessage | **Automatisation** (Messages) | À la première réponse |
+| Captures d'écran et vidéos | **Enregistrement de l'écran** | À la première capture |
+| Son du micro dans une vidéo | **Micro** | Au premier enregistrement avec l'option « Micro » |
 
 Pour lancer Islet à l'ouverture de session : **Réglages d'Islet → Général → Lancer Islet à l'ouverture de session**.
 
@@ -133,7 +136,7 @@ Dans **Réglages → Apparence**, avec un aperçu en direct :
 - **Taille** de l'île ouverte : compacte, standard ou large.
 - **Animations** : douces, standard ou vives. « Réduire les animations » de macOS est respecté.
 - **Effets** : ombre portée, liseré lumineux.
-- **Onglets** visibles : Notifications, Minuteur, Étagère.
+- **Onglets** visibles : Notifications, Minuteur, Étagère, Capture.
 
 Les **activités** (musique, volume, batterie, appareil audio, rappels de calendrier, aperçu des notifications) s'activent une par une dans l'onglet **Activités**.
 

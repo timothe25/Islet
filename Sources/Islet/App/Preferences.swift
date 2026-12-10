@@ -30,6 +30,14 @@ enum Preferences {
         static let showNotificationsTab = "showNotificationsTab"
         static let showTimerTab = "showTimerTab"
         static let showShelfTab = "showShelfTab"
+        static let showCaptureTab = "showCaptureTab"
+
+        // Screen capture
+        static let captureDelay = "captureDelay"
+        static let captureToClipboard = "captureToClipboard"
+        static let captureCursor = "captureCursor"
+        static let captureClicks = "captureClicks"
+        static let captureMicrophone = "captureMicrophone"
     }
 
     static func registerDefaults() {
@@ -58,6 +66,12 @@ enum Preferences {
             Key.showNotificationsTab: true,
             Key.showTimerTab: true,
             Key.showShelfTab: true,
+            Key.showCaptureTab: true,
+            Key.captureDelay: 0,
+            Key.captureToClipboard: false,
+            Key.captureCursor: false,
+            Key.captureClicks: false,
+            Key.captureMicrophone: false,
         ])
     }
 

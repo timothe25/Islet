@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 @MainActor
@@ -8,9 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var statusMenu: NSMenu?
     private var settingsWindow: NSWindow?
-    private let panel = NSPopover()
+    private var panel: MenuBarPanelController!
     private let audioDevices = AudioDeviceStore()
     private let appVolumes = AppVolumeService()
+    private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Preferences.registerDefaults()
@@ -58,53 +60,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             vm: viewModel, media: viewModel.media, volume: viewModel.volume,
             devices: audioDevices, apps: appVolumes, themeStore: viewModel.themeStore,
             openSettings: { [weak self] in
-                self?.panel.performClose(nil)
+                self?.panel.close()
                 self?.showSettings()
+            },
+            openIsland: { [weak self] in
+                self?.panel.close()
+                self?.viewModel.open()
             },
             quit: { NSApp.terminate(nil) },
             onHeightChange: { [weak self] height in self?.resizePanel(to: height) }
         )
-        let host = NSHostingController(rootView: content)
-        // The popover's size is driven by `resizePanel`, in step with the content's animation.
-        host.sizingOptions = []
-        panel.contentViewController = host
-        panel.contentSize = NSSize(width: 330, height: host.view.fittingSize.height)
-        panel.behavior = .transient
-        panel.animates = true
+        panel = MenuBarPanelController(content: content)
+        panel.onVisibilityChange = { [weak self] shown in
+            self?.statusItem?.button?.highlight(shown)
+        }
+
+        // While recording, the icon becomes a stop button.
+        viewModel.capture.$state
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] state in
+                let recording: Bool
+                if case .recording = state { recording = true } else { recording = false }
+                self?.updateStatusIcon(recording: recording)
+            }
+            .store(in: &cancellables)
     }
 
-    /// Follows the content height with the same curve and duration as the content itself.
+    private func updateStatusIcon(recording: Bool) {
+        guard let button = statusItem?.button else { return }
+        if recording {
+            let config = NSImage.SymbolConfiguration(paletteColors: [.white, .systemRed])
+            button.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: "Arrêter l'enregistrement")?
+                .withSymbolConfiguration(config)
+            button.toolTip = "Arrêter l'enregistrement"
+        } else {
+            button.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Islet")
+            button.toolTip = nil
+        }
+    }
+
     private func resizePanel(to height: CGFloat) {
-        let size = NSSize(width: 330, height: ceil(height))
-        guard panel.contentSize != size else { return }
-        guard panel.isShown else {
-            panel.contentSize = size
-            return
-        }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = PanelMotion.duration
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.42, 0, 0.58, 1)
-            context.allowsImplicitAnimation = true
-            panel.contentSize = size
-        }
+        panel.setContentHeight(height)
     }
 
     @objc private func statusItemClicked() {
         guard let button = statusItem?.button else { return }
         if NSApp.currentEvent?.type == .rightMouseUp {
-            panel.performClose(nil)
+            panel.close()
             statusItem?.menu = statusMenu
             button.performClick(nil)
             statusItem?.menu = nil
             return
         }
+        if viewModel.capture.isRecording {
+            viewModel.capture.stopRecording()
+            return
+        }
         if panel.isShown {
-            panel.performClose(nil)
+            panel.close()
         } else {
             appVolumes.refresh()
-            // Activate so the panel takes focus and closes when clicking elsewhere.
-            NSApp.activate()
-            panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            panel.show { [weak button] in
+                guard let button, let window = button.window else { return nil }
+                return window.convertToScreen(button.convert(button.bounds, to: nil))
+            }
         }
     }
 

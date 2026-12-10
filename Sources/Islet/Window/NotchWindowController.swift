@@ -256,7 +256,10 @@ final class NotchWindowController {
 
     private func islandRectOnScreen() -> NSRect? {
         guard let screen else { return nil }
-        let island = viewModel.islandFrameSize
+        // At rest the island sits inside the notch: still react over the whole notch.
+        var island = viewModel.islandFrameSize
+        island.width = max(island.width, viewModel.notch.size.width)
+        island.height = max(island.height, viewModel.notch.size.height)
         return NSRect(
             x: viewModel.notch.centerX - island.width / 2,
             y: screen.frame.maxY - island.height,

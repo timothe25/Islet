@@ -9,7 +9,7 @@ final class NotchViewModel: ObservableObject {
     enum Status: Equatable { case closed, peeking, open }
 
     enum Tab: String, CaseIterable, Identifiable {
-        case home, notifications, timer, shelf
+        case home, notifications, timer, shelf, capture
         var id: Self { self }
         var title: String {
             switch self {
@@ -17,6 +17,7 @@ final class NotchViewModel: ObservableObject {
             case .notifications: "Notifications"
             case .timer: "Minuteur"
             case .shelf: "Étagère"
+            case .capture: "Capture"
             }
         }
         var symbol: String {
@@ -25,6 +26,7 @@ final class NotchViewModel: ObservableObject {
             case .notifications: "bell.fill"
             case .timer: "timer"
             case .shelf: "tray.full.fill"
+            case .capture: "camera.viewfinder"
             }
         }
     }
@@ -42,12 +44,19 @@ final class NotchViewModel: ObservableObject {
         case notification(id: UUID, bundleID: String?, title: String, body: String)
         /// A new version of Islet is available.
         case update(version: String)
+        /// Seconds left before a screenshot / recording starts.
+        case captureCountdown(remaining: Int, video: Bool)
+        /// A screen recording is running (tap to stop).
+        case recording(started: Date)
+        /// A screenshot just landed: thumbnail card under the camera.
+        case captured(id: UUID)
 
         /// Height the activity adds under the camera row.
         var extraHeight: CGFloat {
             switch self {
             case .trackPeek, .notification, .update: NotchViewModel.peekRowHeight
             case .audioDevice: NotchViewModel.deviceCardHeight
+            case .captured: NotchViewModel.captureCardHeight
             default: 0
             }
         }
@@ -70,6 +79,9 @@ final class NotchViewModel: ObservableObject {
             case .battery: "battery"
             case .audioDevice: "audio"
             case .event: "event"
+            case .captureCountdown: "countdown"
+            case .recording: "recording"
+            case .captured: "captured"
             }
         }
     }
@@ -77,6 +89,10 @@ final class NotchViewModel: ObservableObject {
     @Published private(set) var status: Status = .closed
     @Published var tab: Tab = .home
     @Published private(set) var compact: Compact = .idle
+    /// The open padlock is fading into the camera, before the island folds back.
+    @Published private(set) var lockFadingOut = false
+    /// The activity shown before `compact` (picks the incoming activity's timing).
+    private(set) var previousCompact: Compact = .idle
     @Published private(set) var notch: NotchMetrics = .fallback
     @Published private(set) var isDropTargeted = false
     /// The open layout is in the view tree (stays mounted while it fades out on close).
@@ -101,6 +117,7 @@ final class NotchViewModel: ObservableObject {
     let notifications = NotificationService()
     let themeStore = ThemeStore()
     let updater = UpdateService()
+    let capture = ScreenCaptureService()
 
     var openSettings: (() -> Void)?
     /// Lets the panel take / release keyboard focus (set by the window controller).
@@ -143,6 +160,7 @@ final class NotchViewModel: ObservableObject {
             case .notifications: theme.showNotificationsTab
             case .timer: theme.showTimerTab || timer.isActive
             case .shelf: theme.showShelfTab || !shelf.items.isEmpty
+            case .capture: theme.showCaptureTab || capture.isRecording || !capture.recents.isEmpty && tab == .capture
             }
         }
     }
@@ -151,6 +169,8 @@ final class NotchViewModel: ObservableObject {
     nonisolated static let peekRowHeight: CGFloat = 26
     /// Extra height of the audio device connection card.
     nonisolated static let deviceCardHeight: CGFloat = 80
+    /// Extra height of the "capture saved" card.
+    nonisolated static let captureCardHeight: CGFloat = 62
     /// How long the audio device connection card stays.
     static let deviceCardDuration: TimeInterval = 4.2
 
@@ -169,6 +189,9 @@ final class NotchViewModel: ObservableObject {
         case .battery: return 74
         case .audioDevice: return 118
         case .event: return 120
+        case .captureCountdown: return h + 22
+        case .recording: return h + 34
+        case .captured: return 74
         }
     }
 
@@ -178,6 +201,11 @@ final class NotchViewModel: ObservableObject {
         switch status {
         case .open:
             return CGSize(width: openWidth, height: n.height + Self.openContentHeight)
+        case .closed where compact == .idle && notch.hasHardwareNotch:
+            // At rest the island hides entirely behind the camera housing: `notch` is
+            // overscanned to cover the hardware's edges while an activity shows, which
+            // would otherwise leave a thin black band under the notch.
+            return CGSize(width: n.width - NotchViewModel.restInset.width * 2, height: n.height - NotchViewModel.restInset.height)
         case .closed, .peeking:
             var size = CGSize(width: n.width + sideWidth(for: compact) * 2, height: n.height)
             size.height += compact.extraHeight
@@ -195,6 +223,9 @@ final class NotchViewModel: ObservableObject {
         case .peeking: return (8, 15)
         case .closed:
             if case .audioDevice = compact { return (10, 28) }
+            if case .captured = compact { return (10, 22) }
+            // At rest: no flares, so nothing sticks out beside the camera.
+            if compact == .idle && notch.hasHardwareNotch { return (0, 10) }
             if compact.extraHeight > 0 { return (8, 18) }
             return compact == .idle ? (5, 10) : (7, 13)
         }
@@ -210,6 +241,9 @@ final class NotchViewModel: ObservableObject {
         CGSize(width: islandSize.width + radii.top * 2, height: islandSize.height)
     }
 
+    /// How far inside the (overscanned) notch the island sits at rest.
+    static let restInset = CGSize(width: 3, height: 4)
+
     func updateNotch(_ metrics: NotchMetrics) {
         notch = metrics
     }
@@ -223,6 +257,8 @@ final class NotchViewModel: ObservableObject {
         // Clicking a fresh notification opens straight onto the list.
         if case .notification = transient { self.tab = .notifications }
         if case .update = transient { self.tab = .home }
+        if case .captured = transient { self.tab = .capture }
+        if capture.isRecording { self.tab = .capture }
         transient = nil
         if let tab { self.tab = tab }
         guard status != .open else { return }
@@ -293,6 +329,40 @@ final class NotchViewModel: ObservableObject {
             guard let self, !Task.isCancelled, self.status != .open else { return }
             self.expandedMounted = false
             self.expandedGrown = false
+        }
+    }
+
+    /// A click on the closed island: stops a recording or a countdown, otherwise opens.
+    func islandTapped() {
+        guard status != .open else { return }
+        switch capture.state {
+        case .recording:
+            capture.stopRecording()
+        case .countdown, .preparing:
+            capture.cancel()
+        default:
+            open()
+        }
+    }
+
+    // MARK: - Screen capture
+
+    func startCapture(_ mode: ScreenCaptureService.Mode) {
+        guard capture.state == .idle else { return }
+        guard capture.ensurePermission() else { return }
+        let wasOpen = status == .open
+        transientTask?.cancel()
+        transient = nil
+        close()
+        // Long enough for the island to tuck itself behind the camera before shooting.
+        capture.start(mode, settle: wasOpen ? .milliseconds(420) : .milliseconds(150))
+    }
+
+    /// The island is kept at rest (hidden behind the camera) while a screenshot is taken.
+    private var captureHidesIsland: Bool {
+        switch capture.state {
+        case .preparing, .capturing: true
+        default: false
         }
     }
 
@@ -458,6 +528,34 @@ final class NotchViewModel: ObservableObject {
             self.showTransient(.timerDone, for: 4)
         }
 
+        capture.$state.removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                // `capture.state` is read by `recomputeCompact` after the publish lands.
+                DispatchQueue.main.async { self.recomputeCompact() }
+            }
+            .store(in: &cancellables)
+        capture.onTick = { [weak self] _ in
+            guard self != nil, Preferences.bool(Preferences.Key.hapticFeedback) else { return }
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        }
+        capture.onCaptured = { [weak self] capture in
+            guard let self else { return }
+            if Preferences.bool(Preferences.Key.hapticFeedback) {
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            }
+            if self.status == .open {
+                withAnimation(.snappy) { self.tab = .capture }
+            } else {
+                self.showTransient(.captured(id: capture.id), for: 4.5)
+            }
+        }
+        capture.$recents
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+
         calendar.onUpcoming = { [weak self] event in
             self?.showTransient(.event(title: event.title, start: event.start, color: event.color), for: 6)
         }
@@ -475,6 +573,7 @@ final class NotchViewModel: ObservableObject {
             // lock screen, which could freeze the island mid-way (narrower than the padlock,
             // which then looked cut by the camera). Jump straight to the final state; the
             // screen is switching anyway, so nobody sees the transition.
+            capture.cancel()
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
@@ -496,30 +595,53 @@ final class NotchViewModel: ObservableObject {
     }
 
     private func showTransient(_ activity: Compact, for duration: TimeInterval) {
-        guard status != .open else { return }
+        guard status != .open, !captureHidesIsland else { return }
+        if case .countdown = capture.state { return }
         transientTask?.cancel()
         transient = activity
         recomputeCompact()
+        lockFadingOut = false
         transientTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(duration))
             guard let self, !Task.isCancelled else { return }
+            if case .lock = activity {
+                // Unlocked: the padlock first melts into the camera while the island keeps
+                // its size (if the island shrank at the same time, its edge would cut the
+                // padlock off at once); the island then folds back once it's nearly gone.
+                withAnimation(.timingCurve(0.4, 0, 0.6, 1, duration: 0.42)) { self.lockFadingOut = true }
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+            }
             self.transient = nil
             self.recomputeCompact()
+            if self.lockFadingOut {
+                try? await Task.sleep(for: .milliseconds(600))
+                if case .lock = self.compact {} else { self.lockFadingOut = false }
+            }
         }
     }
 
     private func baseCompact() -> Compact {
         if lock.isLocked && Preferences.bool(Preferences.Key.showOnLockScreen) { return .lock(locked: true) }
+        switch capture.state {
+        case .countdown(let mode, let remaining): return .captureCountdown(remaining: remaining, video: mode.isVideo)
+        case .recording(let started): return .recording(started: started)
+        case .preparing, .capturing: return .idle
+        case .idle: break
+        }
         if timer.isActive { return .timer }
         if media.isPlaying && media.track != nil && Preferences.bool(Preferences.Key.showMedia) { return .media }
         return .idle
     }
 
     private func recomputeCompact(animated: Bool = true) {
-        let next = transient ?? baseCompact()
+        let next = captureHidesIsland ? .idle : (transient ?? baseCompact())
         guard next != compact else { return }
+        if next.kind != compact.kind { previousCompact = compact }
         if animated {
-            withAnimation(.islandActivity) { compact = next }
+            // Going back to rest (e.g. after unlocking): a soft, settled shrink rather
+            // than a springy one, in step with the content being drawn into the camera.
+            withAnimation(next == .idle ? .islandSettle : .islandActivity) { compact = next }
         } else {
             compact = next
         }
@@ -554,4 +676,5 @@ extension Animation {
     static var islandClose: Animation { AnimationTuning.spring(response: 0.36, damping: 1) }
     static var islandHover: Animation { AnimationTuning.spring(response: 0.3, damping: 0.68) }
     static var islandActivity: Animation { AnimationTuning.spring(response: 0.4, damping: 0.8) }
+    static var islandSettle: Animation { AnimationTuning.spring(response: 0.5, damping: 0.95) }
 }

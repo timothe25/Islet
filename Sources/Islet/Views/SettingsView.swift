@@ -181,6 +181,7 @@ private struct AppearancePane: View {
     @AppStorage(Preferences.Key.showNotificationsTab) private var showNotificationsTab = true
     @AppStorage(Preferences.Key.showTimerTab) private var showTimerTab = true
     @AppStorage(Preferences.Key.showShelfTab) private var showShelfTab = true
+    @AppStorage(Preferences.Key.showCaptureTab) private var showCaptureTab = true
     @Environment(\.colorScheme) private var systemScheme
 
     private var glassAvailable: Bool {
@@ -257,10 +258,11 @@ private struct AppearancePane: View {
                 Toggle("Notifications", isOn: $showNotificationsTab)
                 Toggle("Minuteur", isOn: $showTimerTab)
                 Toggle("Étagère", isOn: $showShelfTab)
+                Toggle("Capture d'écran", isOn: $showCaptureTab)
             } header: {
                 Text("Onglets")
             } footer: {
-                Text("Le minuteur et l'étagère restent visibles tant qu'ils sont en cours d'utilisation.")
+                Text("Le minuteur, l'étagère et la capture restent visibles tant qu'ils sont en cours d'utilisation.")
             }
 
             Section {
@@ -281,6 +283,7 @@ private struct AppearancePane: View {
             showNotificationsTab = true
             showTimerTab = true
             showShelfTab = true
+            showCaptureTab = true
         }
     }
 }

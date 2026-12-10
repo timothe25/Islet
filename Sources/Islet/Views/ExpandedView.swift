@@ -8,7 +8,8 @@ struct ExpandedView: View {
         let width = vm.openWidth
 
         VStack(spacing: 0) {
-            HeaderView(vm: vm, battery: vm.battery, shelf: vm.shelf, timer: vm.timer, notifications: vm.notifications)
+            HeaderView(vm: vm, battery: vm.battery, shelf: vm.shelf, timer: vm.timer, notifications: vm.notifications,
+                       capture: vm.capture)
                 .frame(height: notch.height)
 
             ZStack {
@@ -24,6 +25,9 @@ struct ExpandedView: View {
                         .transition(.islandContent(anchor: .center))
                 case .shelf:
                     ShelfView(shelf: vm.shelf, isTargeted: vm.isDropTargeted)
+                        .transition(.islandSlide(.trailing))
+                case .capture:
+                    CaptureView(vm: vm, capture: vm.capture, shelf: vm.shelf)
                         .transition(.islandSlide(.trailing))
                 }
             }
@@ -45,6 +49,7 @@ private struct HeaderView: View {
     @ObservedObject var shelf: ShelfStore
     @ObservedObject var timer: TimerService
     @ObservedObject var notifications: NotificationService
+    @ObservedObject var capture: ScreenCaptureService
 
     var body: some View {
         let notch = vm.notch.size.width
@@ -80,7 +85,7 @@ private struct HeaderView: View {
 
     private func tabs(showTitle: Bool) -> some View {
         TabSwitcher(tab: $vm.tab, tabs: vm.visibleTabs, shelfCount: shelf.items.count, timerActive: timer.isActive,
-                    unread: notifications.unreadCount, showTitle: showTitle)
+                    unread: notifications.unreadCount, recording: capture.isRecording, showTitle: showTitle)
             .fixedSize()
     }
 }
@@ -91,6 +96,7 @@ private struct TabSwitcher: View {
     var shelfCount: Int
     var timerActive: Bool
     var unread: Int
+    var recording: Bool
     var showTitle: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.islandTheme) private var theme
@@ -124,6 +130,12 @@ private struct TabSwitcher: View {
                         if item == .timer && timerActive && !selected {
                             Circle()
                                 .fill(.orange)
+                                .frame(width: 5, height: 5)
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                        if item == .capture && recording && !selected {
+                            Circle()
+                                .fill(.red)
                                 .frame(width: 5, height: 5)
                                 .transition(.scale.combined(with: .opacity))
                         }

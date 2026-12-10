@@ -39,7 +39,13 @@ enum DebugSnapshot {
             ("16-open-timer", .open, .idle, .timer),
             ("17-notification", .closed, .notification(id: UUID(), bundleID: "com.apple.MobileSMS", title: "Léa", body: "On se retrouve à 19 h devant le ciné ?"), .home),
             ("18-open-notifications", .open, .idle, .notifications),
+            ("29-capture-countdown", .closed, .captureCountdown(remaining: 3, video: false), .home),
+            ("30-recording", .closed, .recording(started: Date().addingTimeInterval(-47)), .home),
+            ("31-recording-hover", .peeking, .recording(started: Date().addingTimeInterval(-47)), .home),
+            ("32-captured", .closed, .captured(id: demoCapture.id), .home),
+            ("33-open-capture", .open, .idle, .capture),
         ]
+        vm.capture.debugInject(demoCapture)
         vm.notifications.debugInject([
             .init(bundleID: "com.apple.MobileSMS", appName: "Messages", title: "Léa", subtitle: "",
                   body: "On se retrouve à 19 h devant le ciné ? J'ai pris les places 🎬", date: Date().addingTimeInterval(-40), isLive: true, canReply: true),
@@ -160,6 +166,22 @@ enum DebugSnapshot {
             }
         }
         print("Snapshots written to \(directory.path)")
+    }
+
+    private static let demoCapture = ScreenCaptureService.Capture(
+        url: URL(fileURLWithPath: "/tmp/Capture d’écran 2026-12-10 à 14.32.05.png"),
+        thumbnail: demoScreenshot(), isVideo: false, date: Date())
+
+    private static func demoScreenshot() -> NSImage {
+        let image = NSImage(size: NSSize(width: 480, height: 300))
+        image.lockFocus()
+        NSGradient(colors: [NSColor.systemTeal, NSColor.systemIndigo])?.draw(in: NSRect(x: 0, y: 0, width: 480, height: 300), angle: -30)
+        NSColor.white.withAlphaComponent(0.85).setFill()
+        NSBezierPath(roundedRect: NSRect(x: 60, y: 50, width: 300, height: 190), xRadius: 12, yRadius: 12).fill()
+        NSColor.black.withAlphaComponent(0.12).setFill()
+        NSRect(x: 60, y: 220, width: 300, height: 20).fill()
+        image.unlockFocus()
+        return image
     }
 
     private static func letterboxedArtwork() -> NSImage {

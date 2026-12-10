@@ -16,5 +16,9 @@
 	<!-- Apple Events: Musique, Spotify, and Messages for replies (consent prompt per app). -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
+
+	<!-- Microphone, only while recording the screen with the "Micro" option (consent prompt). -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 </dict>
 </plist>

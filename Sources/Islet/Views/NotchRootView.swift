@@ -26,7 +26,7 @@ struct NotchRootView: View {
         }
         .frame(width: size.width, height: size.height)
         .contentShape(shape)
-        .gesture(TapGesture().onEnded { vm.open() }, including: vm.status == .open ? .subviews : .all)
+        .gesture(TapGesture().onEnded { vm.islandTapped() }, including: vm.status == .open ? .subviews : .all)
         .modifier(IslandDropTarget(vm: vm))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.islandTheme, theme)
@@ -62,7 +62,8 @@ struct NotchRootView: View {
         var closedTheme = theme
         closedTheme.appearance = .dark
         return ZStack(alignment: .top) {
-            CompactView(vm: vm, media: vm.media, timer: vm.timer, notifications: vm.notifications, visible: compactVisible)
+            CompactView(vm: vm, media: vm.media, timer: vm.timer, notifications: vm.notifications, capture: vm.capture,
+                    visible: compactVisible)
                 .opacity(compactVisible ? 1 : 0)
                 .scaleEffect(compactVisible ? 1 : 0.96, anchor: .top)
                 // Appears once the shape has nearly landed; disappears at once.
@@ -189,6 +190,7 @@ struct CompactView: View {
     @ObservedObject var media: NowPlayingService
     @ObservedObject var timer: TimerService
     @ObservedObject var notifications: NotificationService
+    @ObservedObject var capture: ScreenCaptureService
     var visible: Bool
 
     var body: some View {
@@ -220,20 +222,38 @@ struct CompactView: View {
                     .padding(.top, height - 6)
                     .frame(width: vm.notch.size.width + side * 2)
             }
+            if case .captured(let id) = vm.compact, let shot = capture.recents.first(where: { $0.id == id }) {
+                CaptureLandedCard(capture: shot, directory: ScreenCaptureService.saveDirectoryName)
+                    .padding(.top, height - 2)
+                    .frame(width: vm.notch.size.width + side * 2)
+            }
         }
+        .modifier(LockFade(active: vm.lockFadingOut && vm.compact.kind == "lock"))
         .id(vm.compact.kind)
-        // The outgoing activity fades out at once instead of being dragged toward the
-        // camera while the island shrinks (e.g. the padlock after unlocking). Locked: no
-        // transition at all (see `lockChanged`).
-        .transition(vm.lock.isLocked ? .identity : .asymmetric(
-            insertion: .islandContent(anchor: .center).animation(.smooth(duration: 0.3).delay(0.08)),
-            removal: .opacity.animation(.easeOut(duration: 0.12))
-        ))
+        .transition(transition)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     @Environment(\.islandTheme) private var theme
     private var accent: Color { theme.accent(artwork: media.accent) }
+
+    /// Locked: no transition at all (see `lockChanged`). The padlock, once open, is drawn
+    /// into the camera (shrinks toward it, blurs and fades) while the island settles back;
+    /// other activities fade out at once rather than being cut by the shrinking outline.
+    private var transition: AnyTransition {
+        if vm.lock.isLocked { return .identity }
+        // After the padlock: wait until it has been drawn into the camera, so the two
+        // never overlap.
+        let delay = vm.previousCompact.kind == "lock" ? 0.16 : 0.08
+        let insertion = AnyTransition.islandContent(anchor: .center).animation(.smooth(duration: 0.3).delay(delay))
+        switch vm.compact {
+        case .lock, .captured:
+            return .asymmetric(insertion: insertion,
+                               removal: .islandAbsorb.animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.46)))
+        default:
+            return .asymmetric(insertion: insertion, removal: .opacity.animation(.easeOut(duration: 0.12)))
+        }
+    }
 
     private var peekText: (String, String)? {
         switch vm.compact {
@@ -302,6 +322,16 @@ struct CompactView: View {
                 .foregroundStyle(theme.uiAccent)
                 .symbolEffect(.bounce, options: .repeat(2), value: vm.compact)
                 .padding(.leading, 12)
+        case .captureCountdown(_, let video):
+            Image(systemName: video ? "record.circle" : "camera.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(video ? .red : .white)
+                .padding(.leading, 12)
+        case .recording:
+            RecordingDot(stop: vm.status == .peeking)
+                .padding(.leading, 12)
+        case .captured:
+            EmptyView()
         case .event(_, let start, let color):
             HStack(spacing: 6) {
                 Image(systemName: "calendar")
@@ -370,6 +400,14 @@ struct CompactView: View {
                 BatteryGlyph(level: level, charging: charging)
             }
             .padding(.trailing, 12)
+        case .captureCountdown(let remaining, let video):
+            CountdownDigits(remaining: remaining, tint: video ? .red : .white)
+                .padding(.trailing, 11)
+        case .recording(let started):
+            RecordingClock(started: started)
+                .padding(.trailing, 12)
+        case .captured:
+            EmptyView()
         case .event(let title, _, _):
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
@@ -379,6 +417,18 @@ struct CompactView: View {
                 .padding(.trailing, 12)
                 .padding(.leading, 6)
         }
+    }
+}
+
+/// The open padlock drawn into the camera: shrinks toward the notch's centre, blurs, fades.
+private struct LockFade: ViewModifier {
+    var active: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(active ? 0.55 : 1, anchor: .top)
+            .blur(radius: active ? 6 : 0)
+            .opacity(active ? 0 : 1)
     }
 }
 

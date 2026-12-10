@@ -18,6 +18,7 @@ struct MenuBarPanel: View {
     @ObservedObject var apps: AppVolumeService
     @ObservedObject var themeStore: ThemeStore
     var openSettings: () -> Void
+    var openIsland: () -> Void = {}
     var quit: () -> Void
     /// Reports the content height, so the popover can follow it smoothly.
     var onHeightChange: (CGFloat) -> Void = { _ in }
@@ -74,7 +75,7 @@ struct MenuBarPanel: View {
             footer
         }
         .padding(14)
-        .frame(width: 330)
+        .frame(width: MenuBarPanelController.width)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeightChange($0) }
         // Pinned to the top while the popover resizes around it.
@@ -112,7 +113,7 @@ struct MenuBarPanel: View {
                 Text("Centre audio").font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Spacer()
-            PanelIconButton(symbol: "rectangle.topthird.inset.filled", help: "Ouvrir l'île") { vm.open() }
+            PanelIconButton(symbol: "rectangle.topthird.inset.filled", help: "Ouvrir l'île") { openIsland() }
             PanelIconButton(symbol: "gearshape.fill", help: "Réglages") { openSettings() }
         }
     }

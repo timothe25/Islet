@@ -487,6 +487,13 @@ extension AnyTransition {
                   identity: BlurScaleModifier(progress: 1, anchor: anchor, scaleFrom: 0.86, blur: 8, offset: .zero))
     }
 
+    /// An activity drawn back into the camera: shrinks toward the notch's centre (the
+    /// ears fold inward), blurs and fades, while the island settles back to rest.
+    static var islandAbsorb: AnyTransition {
+        .modifier(active: BlurScaleModifier(progress: 0, anchor: .top, scaleFrom: 0.5, blur: 7, offset: CGSize(width: 0, height: -3)),
+                  identity: BlurScaleModifier(progress: 1, anchor: .top, scaleFrom: 0.5, blur: 7, offset: CGSize(width: 0, height: -3)))
+    }
+
     /// Short slide + fade, used between tabs. No blur: Liquid Glass and AppKit-backed
     /// views ignore it, which made them look out of step with the text around them.
     static func islandSlide(_ edge: HorizontalEdge) -> AnyTransition {
