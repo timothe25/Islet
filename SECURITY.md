@@ -12,7 +12,8 @@ Islet tourne en permanence sur des Mac personnels. Sa conception suit un princip
 | **Apple Events** | **Musique** et **Spotify** pour la lecture, **Messages** uniquement pour envoyer une réponse que vous avez tapée. macOS demande l'autorisation « Automatisation » pour chaque app. |
 | **Scripts** | Uniquement des scripts AppleScript constants écrits dans le code. Valeurs dynamiques : une position de lecture numérique (locale POSIX), et pour Messages le nom du destinataire et votre texte, **passés comme paramètres d'Apple Event** et jamais insérés dans le code du script (aucune injection possible). |
 | **Pas de lancement d'apps** | Chaque script vérifie `is running` : Islet ne lance jamais un lecteur à votre place. |
-| **Réseau** | Uniquement des requêtes HTTPS vers le CDN d'images Spotify (`*.scdn.co`, `*.spotifycdn.com`) pour les pochettes. Session éphémère, sans cookies ni cache disque, taille plafonnée. |
+| **Réseau** | Uniquement en HTTPS, sessions éphémères sans cookies ni cache disque : le CDN d'images Spotify (`*.scdn.co`, `*.spotifycdn.com`) pour les pochettes, et GitHub (`api.github.com`, téléchargements des releases) pour les mises à jour. Rien sur votre Mac n'est envoyé. |
+| **Mises à jour** | Vérification de la dernière release publique au lancement puis toutes les 6 h (désactivable). Avant installation : l'image doit correspondre à l'empreinte SHA-256 publiée, et la nouvelle app doit être **signée par le même certificat** que celle installée (exigence désignée vérifiée par le framework Security). Sinon, l'installation est refusée. |
 | **Images** | Décodées par ImageIO avec limite de taille et sous-échantillonnage (300 px). |
 | **Calendrier** | L'accès n'est demandé que lorsque vous cliquez sur « Autoriser l'accès ». Lecture seule. |
 | **Étagère** | Garde seulement des références en mémoire. Aucun fichier n'est copié, envoyé ou conservé après fermeture. |
@@ -27,7 +28,16 @@ Islet tourne en permanence sur des Mac personnels. Sa conception suit un princip
 
 ## Signature des releases
 
-Les releases sont signées avec le Hardened Runtime mais **pas notarisées** (la notarisation demande un compte Apple Developer payant). macOS demande donc une confirmation au premier lancement : voir la section Installation du README. Le script `scripts/package.sh` sait notariser si un Developer ID est disponible.
+Depuis la 1.1.0, les releases sont signées avec le **certificat du projet** (« Islet Local Signing ») et le Hardened Runtime. Ce certificat stable permet aux mises à jour de prouver leur origine, et à macOS de conserver vos autorisations d'une version à l'autre.
+
+Elles ne sont **pas notarisées** (la notarisation demande un compte Apple Developer payant) : macOS demande donc une confirmation au premier lancement, voir la section Installation du README. Le script `scripts/package.sh` sait notariser si un Developer ID est disponible.
+
+Vérifier le certificat d'une copie installée :
+
+```bash
+codesign -dr - /Applications/Islet.app
+# designated => identifier "io.github.islet.Islet" and certificate leaf = H"478ce4c60bbc5a76fb98762e8c495d28dcc06e65"
+```
 
 ## Vérifier un téléchargement
 

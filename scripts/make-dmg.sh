@@ -14,7 +14,14 @@ APP="$ROOT/build/Islet.app"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)"
 NAME="Islet"
 DMG="$ROOT/dist/$NAME-$VERSION.dmg"
-SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+# Same signing identity as scripts/build.sh: the local certificate when present.
+if [ -z "${SIGN_IDENTITY:-}" ]; then
+    if security find-identity -p codesigning 2>/dev/null | grep -q "Islet Local Signing"; then
+        SIGN_IDENTITY="Islet Local Signing"
+    else
+        SIGN_IDENTITY="-"
+    fi
+fi
 
 [ -d "$APP" ] || { echo "build/Islet.app is missing: run ./scripts/build.sh first." >&2; exit 1; }
 

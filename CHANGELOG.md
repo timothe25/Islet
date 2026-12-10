@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 1.1.0
+
+- **Mises à jour automatiques** : Islet annonce les nouvelles versions dans l'encoche et s'installe en un clic (empreinte et signature vérifiées), puis se relance.
+- **Étagère** : glisser un fichier depuis le Finder ne ferme plus l'île. Elle se ferme désormais au relâchement d'un clic à l'extérieur, pas au début d'un glisser.
+- Releases signées avec le certificat du projet : les autorisations macOS sont conservées d'une version à l'autre.
+- Installation par image disque (`.dmg`) avec fenêtre d'installation.
+
 ## 1.0.0
 
 Première version publique.

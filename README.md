@@ -85,6 +85,14 @@ Islet fonctionne sans rien autoriser. Chaque fonction ne demande son autorisatio
 
 Pour lancer Islet à l'ouverture de session : **Réglages d'Islet → Général → Lancer Islet à l'ouverture de session**.
 
+### Mises à jour
+
+Plus besoin de réinstaller : quand une nouvelle version est publiée, Islet l'annonce dans l'encoche et affiche un bouton **Mettre à jour** dans l'île. Un clic suffit : Islet télécharge la nouvelle version, vérifie qu'elle est intacte et signée par le projet, la remplace et se relance.
+
+Islet vérifie au lancement puis toutes les 6 heures. Réglages : **Réglages d'Islet → Général → Mises à jour** (vérification automatique, recherche manuelle).
+
+> Depuis la version 1.0.0, installez une seule fois la 1.1.0 à la main (la 1.0.0 ne savait pas encore se mettre à jour), puis réactivez Islet dans **Accessibilité** si vous utilisez les notifications. Les versions suivantes s'installent toutes seules.
+
 ## Utilisation
 
 | Geste | Effet |
@@ -119,9 +127,10 @@ Les **activités** (musique, volume, batterie, appareil audio, rappels de calend
 
 ## Confidentialité
 
-- **Aucune télémétrie**, aucun compte, aucune donnée envoyée. La seule connexion réseau télécharge les pochettes Spotify.
+- **Aucune télémétrie**, aucun compte, aucune donnée envoyée. Connexions réseau : les pochettes Spotify, et GitHub pour les mises à jour (désactivable).
 - **Notifications** gardées en mémoire uniquement (40 au plus), effacées à la fermeture d'Islet.
 - **Code signé** avec le Hardened Runtime. Scripts AppleScript constants, sans injection possible.
+- **Mises à jour vérifiées** : empreinte SHA-256 et signature du projet contrôlées avant toute installation.
 
 Tous les détails (et pourquoi l'App Sandbox n'est pas utilisé) : [SECURITY.md](SECURITY.md).
 

@@ -68,6 +68,7 @@ private struct HeaderView: View {
                     }
                     .help(battery.isCharging ? "En charge" : (battery.isPluggedIn ? "Branché" : "Sur batterie"))
                 }
+                UpdateButton(updater: vm.updater)
                 IslandIconButton(symbol: "gearshape.fill", size: 12, frame: 24, help: "Réglages") {
                     vm.close()
                     vm.openSettings?()
@@ -172,5 +173,60 @@ private struct HomeView: View {
                 .padding(.vertical, 6)
             CalendarCardView(calendar: vm.calendar)
         }
+    }
+}
+
+/// Header pill shown when a new version is available: one click downloads, verifies and
+/// installs it, then Islet relaunches.
+private struct UpdateButton: View {
+    @ObservedObject var updater: UpdateService
+    @Environment(\.islandTheme) private var theme
+
+    var body: some View {
+        Group {
+            switch updater.state {
+            case .available(let release):
+                Button {
+                    Task { await updater.install() }
+                } label: {
+                    Label("Mettre à jour (\(release.version))", systemImage: "arrow.down.circle.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 9)
+                        .frame(height: 22)
+                        .foregroundStyle(theme.onAccent)
+                        .background(Capsule().fill(theme.uiAccent))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressScaleButtonStyle(scale: 0.94))
+                .help("Télécharger et installer Islet \(release.version)")
+            case .downloading(_, let progress):
+                progressPill("Téléchargement", value: progress)
+            case .installing:
+                progressPill("Installation", value: nil)
+            case .failed(let message):
+                Label("Échec", systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.orange)
+                    .help(message)
+            default:
+                EmptyView()
+            }
+        }
+        .transition(.scale(scale: 0.8).combined(with: .opacity))
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: updater.state)
+    }
+
+    private func progressPill(_ title: String, value: Double?) -> some View {
+        HStack(spacing: 6) {
+            if let value {
+                ProgressView(value: value).progressViewStyle(.circular).controlSize(.mini)
+            } else {
+                ProgressView().controlSize(.mini)
+            }
+            Text(title).font(.system(size: 10.5, weight: .semibold))
+        }
+        .padding(.horizontal, 9)
+        .frame(height: 22)
+        .background(Capsule().fill(.primary.opacity(0.1)))
     }
 }

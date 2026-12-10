@@ -62,6 +62,9 @@ private struct GeneralPane: View {
     @AppStorage(Preferences.Key.showOnScreensWithoutNotch) private var showWithoutNotch = true
     @AppStorage(Preferences.Key.showOnLockScreen) private var showOnLockScreen = true
 
+    @AppStorage(Preferences.Key.autoCheckUpdates) private var autoCheckUpdates = true
+    @EnvironmentObject private var updater: UpdateService
+
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -96,6 +99,28 @@ private struct GeneralPane: View {
             }
 
             Section {
+                Toggle("Rechercher automatiquement les mises à jour", isOn: $autoCheckUpdates)
+                LabeledContent("Version installée", value: updater.currentVersion)
+                HStack {
+                    Text(updateStatus)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if let release = updater.availableRelease {
+                        Button("Installer \(release.version)") { Task { await updater.install() } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(updater.state != .available(release))
+                    } else {
+                        Button("Rechercher maintenant") { Task { await updater.check(userInitiated: true) } }
+                            .disabled(updater.state == .checking)
+                    }
+                }
+            } header: {
+                Text("Mises à jour")
+            } footer: {
+                Text("Islet interroge GitHub au lancement puis toutes les 6 heures. Une mise à jour n'est installée que si son empreinte et sa signature correspondent à celles du projet ; l'app se relance ensuite toute seule.")
+            }
+
+            Section {
                 Toggle("Ouvrir au survol (sans cliquer)", isOn: $openOnHover)
                 Toggle("Retour haptique au survol", isOn: $haptics)
                 Toggle("Gestes de balayage", isOn: $swipeGestures)
@@ -113,6 +138,18 @@ private struct GeneralPane: View {
             } footer: {
                 Text("L'affichage sur l'écran verrouillé utilise une interface système privée (SkyLight) et prend effet au prochain lancement.")
             }
+        }
+    }
+
+    private var updateStatus: String {
+        switch updater.state {
+        case .idle: "Aucune vérification récente."
+        case .checking: "Recherche en cours…"
+        case .upToDate: "Islet est à jour."
+        case .available(let release): "Islet \(release.version) est disponible."
+        case .downloading(_, let progress): "Téléchargement… \(Int(progress * 100)) %"
+        case .installing: "Installation…"
+        case .failed(let message): message
         }
     }
 

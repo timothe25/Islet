@@ -238,6 +238,7 @@ struct CompactView: View {
     private var peekText: (String, String)? {
         switch vm.compact {
         case .trackPeek(let title, let artist): (title, artist)
+        case .update(let version): ("Islet \(version) est disponible", "Cliquez pour mettre à jour")
         case .notification(_, _, let title, let body): (title, body)
         default: nil
         }
@@ -295,6 +296,12 @@ struct CompactView: View {
         case .notification(_, let bundleID, _, _):
             AppIconView(icon: notifications.icon(for: bundleID), size: height - 10)
                 .padding(.leading, 7)
+        case .update:
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(theme.uiAccent)
+                .symbolEffect(.bounce, options: .repeat(2), value: vm.compact)
+                .padding(.leading, 12)
         case .event(_, let start, let color):
             HStack(spacing: 6) {
                 Image(systemName: "calendar")
@@ -332,6 +339,8 @@ struct CompactView: View {
         case .notification:
             RingingBell(color: .white)
                 .padding(.trailing, 13)
+        case .update:
+            EmptyView()
         case .timerDone:
             Text("Terminé")
                 .font(.system(size: 11, weight: .semibold))

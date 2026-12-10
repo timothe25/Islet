@@ -16,6 +16,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notchController = NotchWindowController(viewModel: viewModel)
 
         setupStatusItem()
+
+        #if DEBUG
+        // Developer check of the whole update path (download, checksum, signature, replace,
+        // relaunch) without clicking: `Islet --update-test`.
+        if CommandLine.arguments.contains("--update-test") {
+            Task {
+                await viewModel.updater.check(userInitiated: true)
+                await viewModel.updater.install()
+            }
+        }
+        #endif
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -48,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showSettings() {
         if settingsWindow == nil {
-            let host = NSHostingController(rootView: SettingsView())
+            let host = NSHostingController(rootView: SettingsView().environmentObject(viewModel.updater))
             let window = NSWindow(contentViewController: host)
             window.title = "Réglages d'Islet"
             window.styleMask = [.titled, .closable, .fullSizeContentView]

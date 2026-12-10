@@ -16,6 +16,8 @@ enum Preferences {
         static let hapticFeedback = "hapticFeedback"
         static let showOnScreensWithoutNotch = "showOnScreensWithoutNotch"
         static let swipeGestures = "swipeGestures"
+        static let autoCheckUpdates = "autoCheckUpdates"
+        static let lastAnnouncedUpdate = "lastAnnouncedUpdate"
 
         // Appearance
         static let appearance = "appearance"
@@ -45,6 +47,7 @@ enum Preferences {
             Key.hapticFeedback: true,
             Key.showOnScreensWithoutNotch: true,
             Key.swipeGestures: true,
+            Key.autoCheckUpdates: true,
             Key.appearance: ThemeAppearance.dark.rawValue,
             Key.material: IslandMaterial.solid.rawValue,
             Key.islandSize: IslandSize.standard.rawValue,

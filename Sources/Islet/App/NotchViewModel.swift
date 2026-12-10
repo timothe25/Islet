@@ -40,11 +40,13 @@ final class NotchViewModel: ObservableObject {
         case timerDone
         /// A notification just arrived: app icon + sender, message under the camera.
         case notification(id: UUID, bundleID: String?, title: String, body: String)
+        /// A new version of Islet is available.
+        case update(version: String)
 
         /// Height the activity adds under the camera row.
         var extraHeight: CGFloat {
             switch self {
-            case .trackPeek, .notification: NotchViewModel.peekRowHeight
+            case .trackPeek, .notification, .update: NotchViewModel.peekRowHeight
             case .audioDevice: NotchViewModel.deviceCardHeight
             default: 0
             }
@@ -62,6 +64,7 @@ final class NotchViewModel: ObservableObject {
             case .media, .skip, .trackPeek: "media"
             case .timer, .timerDone: "timer"
             case .notification: "notification"
+            case .update: "update"
             case .lock: "lock"
             case .volume: "volume"
             case .battery: "battery"
@@ -97,6 +100,7 @@ final class NotchViewModel: ObservableObject {
     let timer = TimerService()
     let notifications = NotificationService()
     let themeStore = ThemeStore()
+    let updater = UpdateService()
 
     var openSettings: (() -> Void)?
     /// Lets the panel take / release keyboard focus (set by the window controller).
@@ -157,6 +161,7 @@ final class NotchViewModel: ObservableObject {
         case .idle: return 0
         case .media, .skip: return max(h + 10, (h - 12) * media.artworkAspect + 18)
         case .trackPeek, .notification: return h + 40
+        case .update: return h + 40
         case .timer: return h + 30
         case .timerDone: return 76
         case .lock: return h + 12
@@ -217,6 +222,7 @@ final class NotchViewModel: ObservableObject {
         transientTask?.cancel()
         // Clicking a fresh notification opens straight onto the list.
         if case .notification = transient { self.tab = .notifications }
+        if case .update = transient { self.tab = .home }
         transient = nil
         if let tab { self.tab = tab }
         guard status != .open else { return }
@@ -413,6 +419,19 @@ final class NotchViewModel: ObservableObject {
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] track in self?.trackChanged(track) }
+            .store(in: &cancellables)
+
+        updater.onAvailable = { [weak self] release in
+            guard let self, !self.lock.isLocked else { return }
+            self.showTransient(.update(version: release.version), for: 6)
+        }
+        updater.startAutomaticChecks()
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .map { _ in Preferences.bool(Preferences.Key.autoCheckUpdates) }
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updater.startAutomaticChecks() }
             .store(in: &cancellables)
 
         notifications.onNew = { [weak self] item in

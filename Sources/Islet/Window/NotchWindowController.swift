@@ -25,6 +25,8 @@ final class NotchWindowController {
     private var cancellables = Set<AnyCancellable>()
     private var delegatedToLockScreen = false
     private var appBeforeTyping: NSRunningApplication?
+    /// Where a press started in another app while the island was open (nil once it's a drag).
+    private var outsidePressLocation: NSPoint?
 
     private var scrollAccumulation: CGSize = .zero
     private var scrollGestureConsumed = false
@@ -87,14 +89,17 @@ final class NotchWindowController {
     }
 
     private func installMonitors() {
-        // Clicks in other apps close the island. Mouse-button monitors need no special permission.
-        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.viewModel.status == .open else { return }
-                Self.log.notice("Close: click in another app")
-                self.viewModel.close()
+        // A click in another app closes the island, but only once released without moving:
+        // pressing on a file in Finder to drag it onto the shelf must keep the island open.
+        // Mouse-button monitors need no special permission.
+        if let monitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown],
+            handler: { [weak self] event in
+                let type = event.type
+                let location = NSEvent.mouseLocation
+                MainActor.assumeIsolated { self?.handleOutsideMouse(type, at: location) }
             }
-        }) {
+        ) {
             monitors.append(monitor)
         }
 
@@ -110,6 +115,29 @@ final class NotchWindowController {
             return consumed ? nil : event
         }) {
             monitors.append(monitor)
+        }
+    }
+
+    private func handleOutsideMouse(_ type: NSEvent.EventType, at location: NSPoint) {
+        switch type {
+        case .leftMouseDown:
+            outsidePressLocation = viewModel.status == .open ? location : nil
+        case .leftMouseDragged:
+            // Moved far enough: a drag (e.g. a file toward the shelf), not a click.
+            if let start = outsidePressLocation, hypot(location.x - start.x, location.y - start.y) > 6 {
+                outsidePressLocation = nil
+            }
+        case .leftMouseUp:
+            guard outsidePressLocation != nil else { return }
+            outsidePressLocation = nil
+            guard viewModel.status == .open else { return }
+            Self.log.notice("Close: click in another app")
+            viewModel.close()
+        case .rightMouseDown:
+            guard viewModel.status == .open else { return }
+            viewModel.close()
+        default:
+            break
         }
     }
 
