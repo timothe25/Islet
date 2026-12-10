@@ -1,0 +1,308 @@
+import AppKit
+import OSLog
+import Combine
+import SwiftUI
+
+/// Owns the notch panel: positions it over the notch, resizes it to fit the island,
+/// translates pointer / click / swipe events into view-model intents.
+///
+/// Performance notes:
+/// - The window is only as large as the island (plus room for its shadow), so the
+///   rest of the menu bar stays clickable and nothing is composited needlessly.
+/// - Pointer tracking relies on an `NSTrackingArea` (events only while the cursor
+///   is over the window) instead of a global mouse-move monitor.
+@MainActor
+final class NotchWindowController {
+    private static let log = Logger(subsystem: "io.github.islet.Islet", category: "window")
+    private let viewModel: NotchViewModel
+    private let panel = NotchPanel()
+    private let container = NotchContainerView()
+
+    private var screen: NSScreen?
+    private var currentSize: CGSize = .zero
+    private var shrinkWork: DispatchWorkItem?
+    private var monitors: [Any] = []
+    private var cancellables = Set<AnyCancellable>()
+    private var delegatedToLockScreen = false
+    private var appBeforeTyping: NSRunningApplication?
+
+    private var scrollAccumulation: CGSize = .zero
+    private var scrollGestureConsumed = false
+    private var scrollGestureStartedInHeader = false
+
+    init(viewModel: NotchViewModel) {
+        self.viewModel = viewModel
+
+        let hosting = NotchHostingView(rootView: NotchRootView(vm: viewModel))
+        hosting.sizingOptions = []
+        hosting.translatesAutoresizingMaskIntoConstraints = true
+        hosting.autoresizingMask = [.width, .height]
+        container.addSubview(hosting)
+        container.islandRect = { [weak self] in self?.islandRectInContainer() ?? .zero }
+        container.onPointerUpdate = { [weak self] in self?.evaluatePointer() }
+        container.isOpen = { [weak self] in self?.viewModel.status == .open }
+        container.onClickOutsideIsland = { [weak self] in
+            Self.log.notice("Close: click outside the island")
+            self?.viewModel.close()
+        }
+        panel.contentView = container
+        viewModel.setKeyboardFocus = { [weak self] focused in self?.setKeyboardFocus(focused) }
+
+        observe()
+        installMonitors()
+        rebuild()
+    }
+
+    // MARK: - Setup
+
+    private func observe() {
+        Publishers.CombineLatest3(viewModel.$status, viewModel.$compact, viewModel.$notch)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _, _, _ in self?.layoutChanged() }
+            .store(in: &cancellables)
+
+        // Island size option.
+        viewModel.themeStore.$theme
+            .map(\.size)
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.layoutChanged() }
+            .store(in: &cancellables)
+
+        // A non-square cover widens the media activity.
+        viewModel.media.$artwork
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.layoutChanged() }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.rebuild() }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .milliseconds(150), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.rebuild() }
+            .store(in: &cancellables)
+    }
+
+    private func installMonitors() {
+        // Clicks in other apps close the island. Mouse-button monitors need no special permission.
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.viewModel.status == .open else { return }
+                Self.log.notice("Close: click in another app")
+                self.viewModel.close()
+            }
+        }) {
+            monitors.append(monitor)
+        }
+
+        // Trackpad swipes over the island (local: only events targeted at our panel).
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] event in
+            // Only plain values cross into the main-actor context (NSEvent isn't Sendable).
+            let sample = ScrollSample(event)
+            let windowNumber = event.windowNumber
+            let consumed = MainActor.assumeIsolated { () -> Bool in
+                guard let self, windowNumber == self.panel.windowNumber else { return false }
+                return self.handleScroll(sample)
+            }
+            return consumed ? nil : event
+        }) {
+            monitors.append(monitor)
+        }
+    }
+
+    // MARK: - Placement
+
+    private func targetScreen() -> NSScreen? {
+        if let notched = NSScreen.screens.first(where: { $0.hasNotch }) { return notched }
+        guard Preferences.bool(Preferences.Key.showOnScreensWithoutNotch) else { return nil }
+        return NSScreen.screens.first
+    }
+
+    private func rebuild() {
+        guard let screen = targetScreen() else {
+            self.screen = nil
+            panel.orderOut(nil)
+            return
+        }
+        self.screen = screen
+        let metrics = screen.notchMetrics
+        Self.log.debug("Notch: \(Int(metrics.size.width), privacy: .public)×\(Int(metrics.size.height), privacy: .public) hardware=\(metrics.hasHardwareNotch, privacy: .public)")
+        if metrics != viewModel.notch { viewModel.updateNotch(metrics) }
+
+        applyFrame(size: targetWindowSize())
+        panel.orderFrontRegardless()
+
+        if !delegatedToLockScreen && Preferences.bool(Preferences.Key.showOnLockScreen) {
+            delegatedToLockScreen = SkyLight.moveToLockScreenSpace(panel)
+            Logger(subsystem: "io.github.islet.Islet", category: "window")
+                .info("Lock screen delegation: \(self.delegatedToLockScreen ? "ok" : "unavailable", privacy: .public)")
+        }
+    }
+
+    private func targetWindowSize() -> CGSize {
+        // While hovering, the window already has its open size: clicking to open then
+        // needs no resize (which used to cost the first frames of the animation).
+        let island = viewModel.status == .peeking ? viewModel.openFrameSize : viewModel.islandFrameSize
+        // Extra room so the open island's shadow is not clipped by the window bounds.
+        var margin = viewModel.status != .closed ? CGSize(width: 44, height: 56) : CGSize(width: 14, height: 14)
+        // Locked: keep plenty of room around the island, in case a resize reaches the lock
+        // screen late (the window is transparent and nothing is clicked there).
+        if viewModel.lock.isLocked { margin.width = max(margin.width, 80) }
+        return CGSize(width: ceil(island.width + margin.width * 2), height: ceil(island.height + margin.height))
+    }
+
+    private func layoutChanged() {
+        let target = targetWindowSize()
+        shrinkWork?.cancel()
+
+        // Grow immediately (content animates inside), shrink once the close animation is over.
+        let grown = CGSize(width: max(target.width, currentSize.width), height: max(target.height, currentSize.height))
+        if grown != currentSize { applyFrame(size: grown) }
+        if grown != target {
+            let work = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.applyFrame(size: self.targetWindowSize())
+                    self.evaluatePointer()
+                }
+            }
+            shrinkWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+        }
+        evaluatePointer()
+    }
+
+    private func applyFrame(size: CGSize) {
+        guard let screen else { return }
+        currentSize = size
+        let frame = NSRect(
+            x: round(viewModel.notch.centerX - size.width / 2),
+            y: screen.frame.maxY - size.height,
+            width: size.width,
+            height: size.height
+        )
+        guard panel.frame != frame else { return }
+        // Synchronous display: on the lock screen the window gets no regular display cycle,
+        // so without it a resize isn't shown and wide activities (the padlock) get clipped
+        // by the old, narrower window.
+        panel.setFrame(frame, display: true)
+    }
+
+    // MARK: - Keyboard
+
+    /// The panel is non-activating: it can take the keyboard without activating Islet or
+    /// deactivating the user's app. Focus is handed back as soon as typing ends.
+    private func setKeyboardFocus(_ focused: Bool) {
+        if focused {
+            appBeforeTyping = NSWorkspace.shared.frontmostApplication
+            panel.allowsKey = true
+            panel.makeKeyAndOrderFront(nil)
+            Logger(subsystem: "io.github.islet.Islet", category: "window")
+                .notice("Keyboard focus requested, panel key: \(self.panel.isKeyWindow, privacy: .public)")
+        } else {
+            panel.makeFirstResponder(nil)
+            panel.allowsKey = false
+            appBeforeTyping?.activate()
+            appBeforeTyping = nil
+        }
+    }
+
+    // MARK: - Pointer
+
+    private func islandRectInContainer() -> NSRect {
+        let island = viewModel.islandFrameSize
+        let bounds = container.bounds
+        return NSRect(
+            x: (bounds.width - island.width) / 2,
+            y: bounds.height - island.height,
+            width: island.width,
+            height: island.height
+        )
+    }
+
+    private func islandRectOnScreen() -> NSRect? {
+        guard let screen else { return nil }
+        let island = viewModel.islandFrameSize
+        return NSRect(
+            x: viewModel.notch.centerX - island.width / 2,
+            y: screen.frame.maxY - island.height,
+            width: island.width,
+            height: island.height + 2 // include the very top pixel row
+        )
+    }
+
+    private func evaluatePointer() {
+        guard let rect = islandRectOnScreen() else { return }
+        let inside = rect.insetBy(dx: -2, dy: 0).contains(NSEvent.mouseLocation)
+        viewModel.pointerChanged(inside: inside)
+    }
+
+    // MARK: - Swipe gestures
+
+    /// Returns true when the event was consumed.
+    /// The parts of a scroll event the swipe logic needs.
+    private struct ScrollSample: Sendable {
+        var precise: Bool
+        var phase: NSEvent.Phase
+        var momentumPhase: NSEvent.Phase
+        var deltaX: CGFloat
+        var deltaY: CGFloat
+        var inverted: Bool
+
+        init(_ event: NSEvent) {
+            precise = event.hasPreciseScrollingDeltas
+            phase = event.phase
+            momentumPhase = event.momentumPhase
+            deltaX = event.scrollingDeltaX
+            deltaY = event.scrollingDeltaY
+            inverted = event.isDirectionInvertedFromDevice
+        }
+    }
+
+    private func handleScroll(_ event: ScrollSample) -> Bool {
+        guard Preferences.bool(Preferences.Key.swipeGestures), event.precise else { return false }
+
+        if event.phase == .began || event.phase == .mayBegin {
+            scrollAccumulation = .zero
+            scrollGestureConsumed = false
+            if let rect = islandRectOnScreen() {
+                let headerBottom = rect.maxY - viewModel.notch.size.height - 6
+                scrollGestureStartedInHeader = NSEvent.mouseLocation.y >= headerBottom
+            }
+        }
+        if event.momentumPhase != [] { return scrollGestureConsumed }
+        if event.phase == .ended || event.phase == .cancelled {
+            defer { scrollGestureConsumed = false }
+            return scrollGestureConsumed
+        }
+        guard !scrollGestureConsumed else { return true }
+
+        // Normalise so that positive = fingers moving down / right, whatever "natural scrolling" says.
+        let sign: CGFloat = event.inverted ? 1 : -1
+        scrollAccumulation.width += event.deltaX * sign
+        scrollAccumulation.height += event.deltaY * sign
+
+        let dx = scrollAccumulation.width, dy = scrollAccumulation.height
+        switch viewModel.status {
+        case .closed, .peeking:
+            if dy > 18 && abs(dy) > abs(dx) {
+                viewModel.open()
+                scrollGestureConsumed = true
+            } else if abs(dx) > 40 && abs(dx) > abs(dy) * 1.5, viewModel.media.track != nil {
+                dx < 0 ? viewModel.media.next() : viewModel.media.previous()
+                viewModel.flashSkip(forward: dx < 0)
+                scrollGestureConsumed = true
+            }
+        case .open:
+            if scrollGestureStartedInHeader && dy < -18 && abs(dy) > abs(dx) {
+                Self.log.notice("Close: swipe up")
+                viewModel.close()
+                scrollGestureConsumed = true
+            }
+        }
+        return scrollGestureConsumed
+    }
+}

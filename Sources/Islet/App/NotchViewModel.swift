@@ -1,0 +1,538 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// Single source of truth for the island: open/closed state, which live activity is
+/// shown while closed, and the resulting geometry.
+@MainActor
+final class NotchViewModel: ObservableObject {
+    enum Status: Equatable { case closed, peeking, open }
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case home, notifications, timer, shelf
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .home: "Accueil"
+            case .notifications: "Notifications"
+            case .timer: "Minuteur"
+            case .shelf: "Étagère"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .home: "house.fill"
+            case .notifications: "bell.fill"
+            case .timer: "timer"
+            case .shelf: "tray.full.fill"
+            }
+        }
+    }
+
+    /// What the closed island displays on both sides of the camera.
+    enum Compact: Equatable {
+        case idle
+        case media
+        case skip(forward: Bool)
+        /// Track changed while closed: title and artist slide out under the camera.
+        case trackPeek(title: String, artist: String)
+        case timer
+        case timerDone
+        /// A notification just arrived: app icon + sender, message under the camera.
+        case notification(id: UUID, bundleID: String?, title: String, body: String)
+
+        /// Height the activity adds under the camera row.
+        var extraHeight: CGFloat {
+            switch self {
+            case .trackPeek, .notification: NotchViewModel.peekRowHeight
+            case .audioDevice: NotchViewModel.deviceCardHeight
+            default: 0
+            }
+        }
+        case lock(locked: Bool)
+        case volume(level: Float, muted: Bool)
+        case battery(level: Int, charging: Bool)
+        case audioDevice(name: String, symbol: String)
+        case event(title: String, start: Date, color: NSColor)
+
+        /// Stable identity per activity kind, so content cross-fades only when the kind changes.
+        var kind: String {
+            switch self {
+            case .idle: "idle"
+            case .media, .skip, .trackPeek: "media"
+            case .timer, .timerDone: "timer"
+            case .notification: "notification"
+            case .lock: "lock"
+            case .volume: "volume"
+            case .battery: "battery"
+            case .audioDevice: "audio"
+            case .event: "event"
+            }
+        }
+    }
+
+    @Published private(set) var status: Status = .closed
+    @Published var tab: Tab = .home
+    @Published private(set) var compact: Compact = .idle
+    @Published private(set) var notch: NotchMetrics = .fallback
+    @Published private(set) var isDropTargeted = false
+    /// The open layout is in the view tree (stays mounted while it fades out on close).
+    @Published private(set) var expandedMounted = false
+    /// Drives the open content's opacity: everything fades together, on one curve.
+    @Published private(set) var expandedVisible = false
+    /// Scale the open content starts from, so its width matches the island's width at the
+    /// moment it starts to open (then both grow on the same spring).
+    @Published private(set) var openOriginScale: CGFloat = 0.5
+    /// The open content has grown to full size (animated on the shape's spring).
+    @Published private(set) var expandedGrown = false
+    /// A reply field has keyboard focus: the island must not auto-close.
+    @Published private(set) var isComposing = false
+
+    let media = NowPlayingService()
+    let volume = VolumeService()
+    let battery = BatteryService()
+    let calendar = CalendarService()
+    let lock = LockService()
+    let shelf = ShelfStore()
+    let timer = TimerService()
+    let notifications = NotificationService()
+    let themeStore = ThemeStore()
+
+    var openSettings: (() -> Void)?
+    /// Lets the panel take / release keyboard focus (set by the window controller).
+    var setKeyboardFocus: ((Bool) -> Void)?
+
+    private var transient: Compact?
+    private var transientTask: Task<Void, Never>?
+    private var hoverOpenTask: Task<Void, Never>?
+    private var unmountTask: Task<Void, Never>?
+    private var lastDataRefresh = Date.distantPast
+    private var pointerInside = false
+    private var cancellables = Set<AnyCancellable>()
+
+    init() {
+        wireServices()
+        recomputeCompact(animated: false)
+        // Warm-up: build the open layout once, invisibly, shortly after launch (view graph,
+        // fonts, glass and Metal pipelines), so even the very first opening is smooth.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            self?.prewarm()
+            try? await Task.sleep(for: .seconds(1.5))
+            self?.scheduleUnmount(after: .zero)
+        }
+    }
+
+    // MARK: - Geometry
+
+    /// Width of the open island body, from the chosen size (never narrower than the
+    /// camera plus room for the header on each side).
+    var openWidth: CGFloat { max(themeStore.theme.size.openWidth, notch.size.width + 400) }
+
+    /// Tabs shown in the open island, per the user's choice (the shelf always shows
+    /// while it holds files).
+    var visibleTabs: [Tab] {
+        let theme = themeStore.theme
+        return Tab.allCases.filter { tab in
+            switch tab {
+            case .home: true
+            case .notifications: theme.showNotificationsTab
+            case .timer: theme.showTimerTab || timer.isActive
+            case .shelf: theme.showShelfTab || !shelf.items.isEmpty
+            }
+        }
+    }
+    static let openContentHeight: CGFloat = 178
+    /// Extra height of the closed island while a track peek is shown.
+    nonisolated static let peekRowHeight: CGFloat = 26
+    /// Extra height of the audio device connection card.
+    nonisolated static let deviceCardHeight: CGFloat = 80
+    /// How long the audio device connection card stays.
+    static let deviceCardDuration: TimeInterval = 4.2
+
+    /// Width of each "ear" on both sides of the camera for a compact activity.
+    func sideWidth(for compact: Compact) -> CGFloat {
+        let h = notch.size.height
+        switch compact {
+        case .idle: return 0
+        case .media, .skip: return max(h + 10, (h - 12) * media.artworkAspect + 18)
+        case .trackPeek, .notification: return h + 40
+        case .timer: return h + 30
+        case .timerDone: return 76
+        case .lock: return h + 12
+        case .volume: return 104
+        case .battery: return 74
+        case .audioDevice: return 118
+        case .event: return 120
+        }
+    }
+
+    /// Size of the island body (without the concave top "flares").
+    var islandSize: CGSize {
+        let n = notch.size
+        switch status {
+        case .open:
+            return CGSize(width: openWidth, height: n.height + Self.openContentHeight)
+        case .closed, .peeking:
+            var size = CGSize(width: n.width + sideWidth(for: compact) * 2, height: n.height)
+            size.height += compact.extraHeight
+            if status == .peeking {
+                size.width += 18
+                size.height += 6
+            }
+            return size
+        }
+    }
+
+    var radii: (top: CGFloat, bottom: CGFloat) {
+        switch status {
+        case .open: return (14, 30)
+        case .peeking: return (8, 15)
+        case .closed:
+            if case .audioDevice = compact { return (10, 28) }
+            if compact.extraHeight > 0 { return (8, 18) }
+            return compact == .idle ? (5, 10) : (7, 13)
+        }
+    }
+
+    /// Frame of the island once open (including the flares).
+    var openFrameSize: CGSize {
+        CGSize(width: openWidth + 14 * 2, height: notch.size.height + Self.openContentHeight)
+    }
+
+    /// Total frame including the flares.
+    var islandFrameSize: CGSize {
+        CGSize(width: islandSize.width + radii.top * 2, height: islandSize.height)
+    }
+
+    func updateNotch(_ metrics: NotchMetrics) {
+        notch = metrics
+    }
+
+    // MARK: - Open / close
+
+    func open(tab: Tab? = nil) {
+        guard !lock.isLocked else { return }
+        hoverOpenTask?.cancel()
+        transientTask?.cancel()
+        // Clicking a fresh notification opens straight onto the list.
+        if case .notification = transient { self.tab = .notifications }
+        transient = nil
+        if let tab { self.tab = tab }
+        guard status != .open else { return }
+
+        // Choreography: the content grows out of the notch on the very same spring as the
+        // shape (see `IslandGrowth`), starting at the island's current width, so it tracks
+        // the outline at every frame. A single opacity fades everything in together.
+        unmountTask?.cancel()
+        openOriginScale = AnimationTuning.reduceMotion ? 1 : min(max(islandSize.width / openWidth, 0.25), 1)
+        // Usually already mounted (pre-warmed on hover); otherwise `IslandGrowth` animates
+        // from its first appearance.
+        expandedMounted = true
+        withAnimation(.islandOpen) {
+            status = .open
+            expandedGrown = true
+            compact = baseCompact()
+        }
+        withAnimation(.easeOut(duration: 0.22).delay(0.03)) { expandedVisible = true }
+        // Never load data during the animation: it would drop its first frames.
+        refreshData(after: .milliseconds(450))
+    }
+
+    /// Builds the open layout ahead of time (invisible), and refreshes its data, so that
+    /// opening only has to animate.
+    func prewarm() {
+        guard status != .open, !lock.isLocked else { return }
+        unmountTask?.cancel()
+        if !expandedMounted {
+            expandedGrown = false
+            expandedMounted = true
+        }
+        refreshData(after: .zero)
+    }
+
+    private func refreshData(after delay: Duration) {
+        guard Date().timeIntervalSince(lastDataRefresh) > 5 else { return }
+        lastDataRefresh = Date()
+        Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            self?.media.refreshPosition()
+            self?.calendar.reload()
+        }
+    }
+
+    private func scheduleUnmount(after delay: Duration) {
+        unmountTask?.cancel()
+        unmountTask = Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard let self, !Task.isCancelled, self.status != .open, !self.pointerInside else { return }
+            self.expandedMounted = false
+            self.expandedGrown = false
+        }
+    }
+
+    func close() {
+        hoverOpenTask?.cancel()
+        guard status == .open else { return }
+        endComposing()
+        // Content leaves first (fast), the shape follows; the open layout is unmounted
+        // once invisible.
+        withAnimation(.easeOut(duration: 0.12)) { expandedVisible = false }
+        withAnimation(.islandClose) {
+            status = .closed
+            if tab == .shelf && shelf.items.isEmpty { tab = .home }
+        }
+        unmountTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(160))
+            guard let self, !Task.isCancelled, self.status != .open else { return }
+            self.expandedMounted = false
+            self.expandedGrown = false
+        }
+    }
+
+    // MARK: - Keyboard (replies)
+
+    func beginComposing() {
+        guard !isComposing else { return }
+        isComposing = true
+        setKeyboardFocus?(true)
+    }
+
+    func endComposing() {
+        guard isComposing else { return }
+        isComposing = false
+        setKeyboardFocus?(false)
+    }
+
+    /// Called by the window controller whenever the pointer enters/leaves the island.
+    func pointerChanged(inside: Bool) {
+        guard inside != pointerInside else { return }
+        pointerInside = inside
+
+        if inside {
+                guard status == .closed else { return }
+            withAnimation(.islandHover) { status = .peeking }
+            prewarm()
+            if Preferences.bool(Preferences.Key.hapticFeedback) {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+            if Preferences.bool(Preferences.Key.openOnHover) {
+                hoverOpenTask = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(280))
+                    guard let self, !Task.isCancelled, self.pointerInside, self.status == .peeking else { return }
+                    self.open()
+                }
+            }
+        } else {
+            hoverOpenTask?.cancel()
+            // The open island stays open until the user clicks outside it (or swipes up).
+            if status == .peeking {
+                withAnimation(.islandHover) { status = .closed }
+                // Keep the pre-warmed layout a moment, in case the pointer comes back.
+                scheduleUnmount(after: .seconds(2))
+            }
+        }
+    }
+
+    // MARK: - Drag & drop
+
+    func setDropTargeted(_ targeted: Bool) {
+        isDropTargeted = targeted
+        if targeted { open(tab: .shelf) }
+    }
+
+    func handleDrop(_ urls: [URL]) -> Bool {
+        let added = shelf.add(urls)
+        withAnimation(.snappy) { tab = .shelf }
+        return added
+    }
+
+    // MARK: - Live activities
+
+    func flashSkip(forward: Bool) {
+        guard status != .open else { return }
+        showTransient(.skip(forward: forward), for: 0.9)
+    }
+
+    private func wireServices() {
+        media.$isPlaying.removeDuplicates()
+            .combineLatest(media.$track.map { $0 != nil }.removeDuplicates())
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.recomputeCompact() }
+            .store(in: &cancellables)
+
+        lock.$isLocked.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] locked in self?.lockChanged(locked) }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .milliseconds(150), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.recomputeCompact()
+                self.notifications.setEnabled(Preferences.bool(Preferences.Key.notifications))
+            }
+            .store(in: &cancellables)
+        notifications.setEnabled(Preferences.bool(Preferences.Key.notifications))
+
+        // Theme changes can resize the island or hide the current tab.
+        themeStore.$theme
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.objectWillChange.send()
+                if !self.visibleTabs.contains(self.tab) { self.tab = .home }
+            }
+            .store(in: &cancellables)
+
+        volume.onExternalChange = { [weak self] level, muted in
+            guard let self, Preferences.bool(Preferences.Key.showVolumeHUD), !self.lock.isLocked else { return }
+            self.showTransient(.volume(level: level, muted: muted), for: 1.6)
+        }
+        volume.onDeviceChange = { [weak self] name, symbol in
+            guard let self, Preferences.bool(Preferences.Key.showAudioDevice), !name.isEmpty else { return }
+            self.showTransient(.audioDevice(name: name, symbol: symbol), for: Self.deviceCardDuration)
+            if Preferences.bool(Preferences.Key.hapticFeedback) {
+                // Lands with the checkmark (see ConnectedCheck).
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                }
+            }
+        }
+        battery.onEvent = { [weak self] event in
+            guard let self, Preferences.bool(Preferences.Key.showBattery) else { return }
+            switch event {
+            case .pluggedIn: self.showTransient(.battery(level: self.battery.level, charging: true), for: 2.6)
+            case .lowBattery: self.showTransient(.battery(level: self.battery.level, charging: false), for: 3.5)
+            }
+        }
+        media.$track
+            .compactMap { $0 }
+            .removeDuplicates { $0.id == $1.id }
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] track in self?.trackChanged(track) }
+            .store(in: &cancellables)
+
+        notifications.onNew = { [weak self] item in
+            guard let self, Preferences.bool(Preferences.Key.showNotificationPeek), !self.lock.isLocked else { return }
+            let body = item.subtitle.isEmpty ? item.body : [item.subtitle, item.body].filter { !$0.isEmpty }.joined(separator: " · ")
+            self.showTransient(.notification(id: item.id, bundleID: item.bundleID, title: item.title, body: body), for: 4.5)
+        }
+        Publishers.CombineLatest($status, $tab)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] status, tab in
+                if status == .open && tab == .notifications { self?.notifications.markAllRead() }
+            }
+            .store(in: &cancellables)
+
+        timer.$state.removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.recomputeCompact() }
+            .store(in: &cancellables)
+        timer.onFinish = { [weak self] in
+            guard let self else { return }
+            if Preferences.bool(Preferences.Key.hapticFeedback) {
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            }
+            self.showTransient(.timerDone, for: 4)
+        }
+
+        calendar.onUpcoming = { [weak self] event in
+            self?.showTransient(.event(title: event.title, start: event.start, color: event.color), for: 6)
+        }
+    }
+
+    private func trackChanged(_ track: NowPlayingService.Track) {
+        guard Preferences.bool(Preferences.Key.showMedia), Preferences.bool(Preferences.Key.showTrackPeek),
+              !lock.isLocked, !track.title.isEmpty else { return }
+        showTransient(.trackPeek(title: track.title, artist: track.artist), for: 3.2)
+    }
+
+    private func lockChanged(_ locked: Bool) {
+        if locked {
+            // No animation when locking: macOS pauses or throttles app animations on the
+            // lock screen, which could freeze the island mid-way (narrower than the padlock,
+            // which then looked cut by the camera). Jump straight to the final state; the
+            // screen is switching anyway, so nobody sees the transition.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                endComposing()
+                status = .closed
+                expandedVisible = false
+                expandedMounted = false
+                expandedGrown = false
+                transientTask?.cancel()
+                transient = nil
+                compact = baseCompact()
+            }
+        } else if Preferences.bool(Preferences.Key.showOnLockScreen) {
+            // Same view identity as the locked state, so the padlock animates open.
+            showTransient(.lock(locked: false), for: 1.3)
+        } else {
+            recomputeCompact()
+        }
+    }
+
+    private func showTransient(_ activity: Compact, for duration: TimeInterval) {
+        guard status != .open else { return }
+        transientTask?.cancel()
+        transient = activity
+        recomputeCompact()
+        transientTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(duration))
+            guard let self, !Task.isCancelled else { return }
+            self.transient = nil
+            self.recomputeCompact()
+        }
+    }
+
+    private func baseCompact() -> Compact {
+        if lock.isLocked && Preferences.bool(Preferences.Key.showOnLockScreen) { return .lock(locked: true) }
+        if timer.isActive { return .timer }
+        if media.isPlaying && media.track != nil && Preferences.bool(Preferences.Key.showMedia) { return .media }
+        return .idle
+    }
+
+    private func recomputeCompact(animated: Bool = true) {
+        let next = transient ?? baseCompact()
+        guard next != compact else { return }
+        if animated {
+            withAnimation(.islandActivity) { compact = next }
+        } else {
+            compact = next
+        }
+    }
+}
+
+#if DEBUG
+extension NotchViewModel {
+    /// Used by the `--snapshot` developer mode only.
+    func debugForce(status: Status, compact: Compact, tab: Tab = .home) {
+        self.status = status
+        expandedMounted = status == .open
+        expandedVisible = status == .open
+        expandedGrown = status == .open
+        self.compact = compact
+        self.tab = tab
+    }
+
+    func debugSetNotch(_ metrics: NotchMetrics) { notch = metrics }
+
+    func debugStartTimer(_ seconds: TimeInterval, remaining: TimeInterval) {
+        timer.start(remaining)
+        timer.debugSetDuration(seconds)
+    }
+}
+#endif
+
+extension Animation {
+    /// Slightly bouncy, like the iPhone's Dynamic Island expanding.
+    static var islandOpen: Animation { AnimationTuning.spring(response: 0.42, damping: 0.8) }
+    /// Critically damped: closing should feel quick and settled.
+    static var islandClose: Animation { AnimationTuning.spring(response: 0.36, damping: 1) }
+    static var islandHover: Animation { AnimationTuning.spring(response: 0.3, damping: 0.68) }
+    static var islandActivity: Animation { AnimationTuning.spring(response: 0.4, damping: 0.8) }
+}

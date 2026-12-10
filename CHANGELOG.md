@@ -1,0 +1,15 @@
+# Historique des versions
+
+## 1.0.0
+
+Première version publique.
+
+- **Île** : se fond dans l'encoche, s'ouvre au clic ou d'un balayage, se ferme d'un clic à l'extérieur. Ouverture qui épouse la forme de l'encoche, préchauffée pour rester fluide dès la première fois.
+- **Musique** : Musique et Spotify, pochette au format réel (bandes noires retirées), égaliseur, aperçu du titre au changement de morceau, commandes et volume.
+- **Notifications** : affichage à l'arrivée, liste en cartes Liquid Glass, réponse directe (bouton « Répondre » natif, et AppleScript pour Messages), ouverture au clic.
+- **Minuteur** : préréglages, +1 min, pause, anneau dans l'encoche, alerte à la fin.
+- **Calendrier** : semaine en cours, événements du jour, rappel 5 min avant.
+- **Activités système** : volume, recharge et batterie faible, écran verrouillé, connexion d'appareils audio avec modèles 3D animés.
+- **Étagère** de fichiers avec AirDrop.
+- **Personnalisation** : thème sombre / clair / auto, Liquid Glass, couleur d'accent, taille, vitesse des animations, ombre, liseré, onglets visibles.
+- **Confidentialité** : aucune télémétrie, notifications en mémoire uniquement, Hardened Runtime.

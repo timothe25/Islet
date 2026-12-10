@@ -1,0 +1,64 @@
+import Foundation
+
+/// User preferences, stored in UserDefaults.
+enum Preferences {
+    enum Key {
+        static let showMedia = "showMediaActivity"
+        static let showTrackPeek = "showTrackPeek"
+        static let notifications = "notificationsEnabled"
+        static let showNotificationPeek = "showNotificationPeek"
+        static let showVolumeHUD = "showVolumeHUD"
+        static let showBattery = "showBatteryActivity"
+        static let showAudioDevice = "showAudioDeviceActivity"
+        static let showCalendarAlerts = "showCalendarAlerts"
+        static let showOnLockScreen = "showOnLockScreen"
+        static let openOnHover = "openOnHover"
+        static let hapticFeedback = "hapticFeedback"
+        static let showOnScreensWithoutNotch = "showOnScreensWithoutNotch"
+        static let swipeGestures = "swipeGestures"
+
+        // Appearance
+        static let appearance = "appearance"
+        static let material = "islandMaterial"
+        static let islandSize = "islandSize"
+        static let animationSpeed = "animationSpeed"
+        static let accent = "accentColor"
+        static let islandShadow = "islandShadow"
+        static let glowBorder = "glowBorder"
+        static let showNotificationsTab = "showNotificationsTab"
+        static let showTimerTab = "showTimerTab"
+        static let showShelfTab = "showShelfTab"
+    }
+
+    static func registerDefaults() {
+        UserDefaults.standard.register(defaults: [
+            Key.showMedia: true,
+            Key.showTrackPeek: true,
+            Key.notifications: true,
+            Key.showNotificationPeek: true,
+            Key.showVolumeHUD: true,
+            Key.showBattery: true,
+            Key.showAudioDevice: true,
+            Key.showCalendarAlerts: true,
+            Key.showOnLockScreen: true,
+            Key.openOnHover: false,
+            Key.hapticFeedback: true,
+            Key.showOnScreensWithoutNotch: true,
+            Key.swipeGestures: true,
+            Key.appearance: ThemeAppearance.dark.rawValue,
+            Key.material: IslandMaterial.solid.rawValue,
+            Key.islandSize: IslandSize.standard.rawValue,
+            Key.animationSpeed: AnimationSpeed.standard.rawValue,
+            Key.accent: AccentChoice.artwork.rawValue,
+            Key.islandShadow: true,
+            Key.glowBorder: false,
+            Key.showNotificationsTab: true,
+            Key.showTimerTab: true,
+            Key.showShelfTab: true,
+        ])
+    }
+
+    static func bool(_ key: String) -> Bool {
+        UserDefaults.standard.bool(forKey: key)
+    }
+}

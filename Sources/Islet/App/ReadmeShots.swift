@@ -1,0 +1,127 @@
+#if DEBUG
+import AppKit
+import SwiftUI
+
+/// Developer tool (debug builds only): renders the screenshots used in the README.
+///   swift run Islet --readme-shots docs/images
+@MainActor
+enum ReadmeShots {
+    static func run(into directory: URL) {
+        Preferences.registerDefaults()
+        SnapshotMode.isActive = true
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let vm = NotchViewModel()
+        vm.debugSetNotch(NotchMetrics(size: CGSize(width: 187, height: 35), centerX: 0, hasHardwareNotch: true))
+        vm.media.debugInject(
+            track: .init(id: "demo", title: "Midnight City", artist: "M83", album: "Hurry Up, We're Dreaming", duration: 243),
+            artwork: artwork(), accent: NSColor(srgbRed: 0.98, green: 0.45, blue: 0.62, alpha: 1),
+            playing: true, position: 96
+        )
+        let today = Calendar.current.startOfDay(for: Date())
+        vm.calendar.debugInject([
+            .init(id: "1", title: "Cours de design d'interaction", start: today.addingTimeInterval(9 * 3600),
+                  end: today.addingTimeInterval(11 * 3600), isAllDay: false, color: .systemOrange, location: "Salle B204"),
+            .init(id: "2", title: "Réunion projet tutoré", start: today.addingTimeInterval(14 * 3600),
+                  end: today.addingTimeInterval(15 * 3600), isAllDay: false, color: .systemBlue, location: nil),
+            .init(id: "3", title: "Sport", start: today.addingTimeInterval(18 * 3600),
+                  end: today.addingTimeInterval(19.5 * 3600), isAllDay: false, color: .systemGreen, location: nil),
+        ])
+        vm.notifications.debugInject([
+            .init(bundleID: "com.apple.MobileSMS", appName: "Messages", title: "Léa", subtitle: "",
+                  body: "On se retrouve à 19 h devant le ciné ? J'ai pris les places 🎬", date: Date().addingTimeInterval(-40), isLive: true, canReply: true),
+            .init(bundleID: "com.apple.mail", appName: "Mail", title: "Scolarité", subtitle: "Planning du semestre",
+                  body: "Le planning du semestre est disponible.", date: Date().addingTimeInterval(-900), isLive: false, canReply: false),
+            .init(bundleID: "com.apple.iCal", appName: "Calendrier", title: "Soutenance", subtitle: "",
+                  body: "Demain à 10:00 · Salle B204", date: Date().addingTimeInterval(-3600), isLive: false, canReply: false),
+        ])
+        vm.debugStartTimer(25 * 60, remaining: 17 * 60 + 42)
+
+        var dark = IslandTheme()
+        dark.accent = .artwork
+        var light = IslandTheme()
+        light.appearance = .light
+        light.accent = .indigo
+
+        let scenes: [(String, NotchViewModel.Status, NotchViewModel.Compact, NotchViewModel.Tab, IslandTheme)] = [
+            ("open-home", .open, .media, .home, dark),
+            ("open-notifications", .open, .media, .notifications, dark),
+            ("open-timer", .open, .media, .timer, dark),
+            ("open-light", .open, .media, .home, light),
+            ("closed-media", .closed, .media, .home, dark),
+            ("closed-track", .closed, .trackPeek(title: "Midnight City", artist: "M83"), .home, dark),
+            ("closed-notification", .closed, .notification(id: UUID(), bundleID: "com.apple.MobileSMS", title: "Léa",
+                                                            body: "On se retrouve à 19 h devant le ciné ?"), .home, dark),
+            ("closed-airpods", .closed, .audioDevice(name: "AirPods Pro", symbol: "airpods.pro"), .home, dark),
+            ("closed-timer", .closed, .timer, .home, dark),
+            ("closed-volume", .closed, .volume(level: 0.62, muted: false), .home, dark),
+        ]
+        for (name, status, compact, tab, theme) in scenes {
+            vm.themeStore.debugSet(theme)
+            vm.debugForce(status: status, compact: compact, tab: tab)
+            let height: CGFloat = status == .open ? 290 : (compact.extraHeight > 0 ? 150 : 90)
+            save(desktop(NotchRootView(vm: vm), width: 860, height: height), name, in: directory)
+        }
+
+        // 3D models.
+        let kinds: [AudioDeviceKind] = [.earbudsPro, .earbuds, .overEar, .headphones, .speaker, .laptop]
+        let models = HStack(spacing: 0) {
+            ForEach(Array(kinds.enumerated()), id: \.offset) { _, kind in
+                Image(nsImage: DeviceModelView.debugRender(kind, size: 300)).resizable().frame(width: 150, height: 150)
+            }
+        }
+        .background(.black)
+        save(models, "models-3d", in: directory)
+
+        // Appearance previews from the settings.
+        var glass = IslandTheme(); glass.material = .glass; glass.accent = .pink
+        var mint = IslandTheme(); mint.size = .compact; mint.accent = .mint; mint.glowBorder = true
+        let previews = VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                ThemePreview(theme: dark).frame(width: 420, height: 190)
+                ThemePreview(theme: light).frame(width: 420, height: 190)
+            }
+            HStack(spacing: 12) {
+                ThemePreview(theme: glass).frame(width: 420, height: 190)
+                ThemePreview(theme: mint).frame(width: 420, height: 190)
+            }
+        }
+        .padding(12)
+        .background(Color(white: 0.12))
+        save(previews, "themes", in: directory)
+        print("README screenshots written to \(directory.path)")
+    }
+
+    private static func desktop<Content: View>(_ content: Content, width: CGFloat, height: CGFloat) -> some View {
+        ZStack(alignment: .top) {
+            LinearGradient(colors: [Color(red: 0.2, green: 0.3, blue: 0.6), Color(red: 0.45, green: 0.38, blue: 0.7),
+                                    Color(red: 0.85, green: 0.55, blue: 0.65)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Rectangle().fill(.black.opacity(0.18)).frame(height: 35)
+            content
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(1)
+    }
+
+    private static func save<Content: View>(_ view: Content, _ name: String, in directory: URL) {
+        let renderer = ImageRenderer(content: view.environment(\.colorScheme, .dark))
+        renderer.scale = 2
+        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: directory.appendingPathComponent("\(name).png"))
+    }
+
+    private static func artwork() -> NSImage {
+        let image = NSImage(size: NSSize(width: 300, height: 300))
+        image.lockFocus()
+        NSGradient(colors: [NSColor.systemPink, NSColor.systemPurple, NSColor.systemIndigo])?
+            .draw(in: NSRect(x: 0, y: 0, width: 300, height: 300), angle: -45)
+        NSGradient(colors: [NSColor.white.withAlphaComponent(0.45), NSColor.white.withAlphaComponent(0)])?
+            .draw(fromCenter: NSPoint(x: 90, y: 210), radius: 0, toCenter: NSPoint(x: 90, y: 210), radius: 150, options: [])
+        image.unlockFocus()
+        return image
+    }
+}
+#endif

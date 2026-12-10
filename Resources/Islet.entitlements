@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	Islet is not sandboxed: reading notification banners needs the Accessibility API,
+	which the App Sandbox blocks. It runs with the Hardened Runtime instead (no code
+	injection, no unsigned code), and each sensitive capability below still requires
+	the user's explicit consent through a macOS prompt.
+	-->
+
+	<!-- Calendar events (consent prompt, read only). -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+
+	<!-- Apple Events: Musique, Spotify, and Messages for replies (consent prompt per app). -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+</dict>
+</plist>
