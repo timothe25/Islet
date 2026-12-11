@@ -319,6 +319,12 @@ struct CompactView: View {
                 .padding(.leading, 12)
         case .captured:
             EmptyView()
+        case .fileDrag:
+            Image(systemName: "tray.and.arrow.down.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .symbolEffect(.pulse, options: .repeating)
+                .padding(.leading, 12)
         case .event(_, let start, let color):
             HStack(spacing: 6) {
                 Image(systemName: "calendar")
@@ -395,6 +401,12 @@ struct CompactView: View {
                 .padding(.trailing, 12)
         case .captured:
             EmptyView()
+        case .fileDrag:
+            Text("Déposer")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .fixedSize()
+                .padding(.trailing, 11)
         case .event(let title, _, _):
             Text(title)
                 .font(.system(size: 11, weight: .semibold))

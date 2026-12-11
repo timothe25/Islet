@@ -65,6 +65,7 @@ enum ReadmeShots {
             ("closed-recording", .closed, .recording(started: Date().addingTimeInterval(-47)), .home, dark),
             ("closed-captured", .closed, .captured(id: shot.id), .home, dark),
             ("open-capture", .open, .media, .capture, dark),
+            ("closed-file-drag", .closed, .fileDrag, .home, dark),
         ]
         vm.notes.debugInject(NotesDemo.notes())
         for (name, kind) in [("open-notes", Note.Kind.sketch), ("open-notes-text", .text)] {
@@ -73,6 +74,14 @@ enum ReadmeShots {
             vm.debugForce(status: .open, compact: .media, tab: .notes)
             save(desktop(NotchRootView(vm: vm), width: 860, height: 370), name, in: directory)
         }
+        vm.claude.debugInject([
+            (question: "Résume ce texte en quelques points.", label: "Résumer : « Compte rendu de la réunion projet tutoré du 10 décembre… »",
+             answer: "• Maquettes validées, **démo prévue vendredi**.\n• Léa reprend l'onboarding, Hugo les tests.\n• Reste à fixer la date de la soutenance."),
+        ])
+        vm.themeStore.debugSet(dark)
+        vm.debugForce(status: .open, compact: .media, tab: .claude)
+        save(desktop(NotchRootView(vm: vm), width: 860, height: 370), "open-claude", in: directory)
+
         for (name, status, compact, tab, theme) in scenes {
             vm.themeStore.debugSet(theme)
             vm.debugForce(status: status, compact: compact, tab: tab)

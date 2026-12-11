@@ -207,6 +207,9 @@ private struct AppearancePane: View {
     @AppStorage(Preferences.Key.showShelfTab) private var showShelfTab = true
     @AppStorage(Preferences.Key.showCaptureTab) private var showCaptureTab = true
     @AppStorage(Preferences.Key.showNotesTab) private var showNotesTab = true
+    @AppStorage(Preferences.Key.showClaudeTab) private var showClaudeTab = true
+    @AppStorage(Preferences.Key.claudeModel) private var claudeModel = ClaudeService.Model.opus
+    @AppStorage(Preferences.Key.claudeEffort) private var claudeEffort = ClaudeService.Effort.low
     @Environment(\.colorScheme) private var systemScheme
 
     private var glassAvailable: Bool {
@@ -280,15 +283,25 @@ private struct AppearancePane: View {
             }
 
             Section {
-                Toggle("Notifications", isOn: $showNotificationsTab)
-                Toggle("Minuteur", isOn: $showTimerTab)
-                Toggle("Notes", isOn: $showNotesTab)
-                Toggle("Étagère", isOn: $showShelfTab)
-                Toggle("Capture d'écran", isOn: $showCaptureTab)
+                TabOrderList()
             } header: {
                 Text("Onglets")
             } footer: {
-                Text("Le minuteur, l'étagère et la capture restent visibles tant qu'ils sont en cours d'utilisation.")
+                Text("Glissez les onglets pour choisir leur ordre dans l'île, ou utilisez les flèches. Le minuteur, l'étagère et la capture restent visibles tant qu'ils sont en cours d'utilisation.")
+            }
+
+            Section {
+                Picker("Modèle", selection: $claudeModel) {
+                    ForEach(ClaudeService.Model.allCases) { Text("\($0.title) · \($0.detail)").tag($0) }
+                }
+                Picker("Réponses", selection: $claudeEffort) {
+                    ForEach(ClaudeService.Effort.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Claude")
+            } footer: {
+                Text("L'onglet Claude passe par Claude Code et le compte Claude connecté sur ce Mac (ou que vous connectez depuis l'île). Les questions sont envoyées à Anthropic ; Islet ne conserve ni identifiants ni conversations.")
             }
 
             Section {
@@ -311,6 +324,163 @@ private struct AppearancePane: View {
             showShelfTab = true
             showCaptureTab = true
             showNotesTab = true
+            showClaudeTab = true
+        }
+        UserDefaults.standard.removeObject(forKey: Preferences.Key.tabOrder)
+    }
+}
+
+/// The island's tabs, in order, each with its visibility switch. Rows can be dragged, or
+/// moved with the arrows (keyboard and VoiceOver friendly).
+private struct TabOrderList: View {
+    @State private var order = Preferences.tabOrder()
+    @State private var dragging: NotchViewModel.Tab?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(order.enumerated()), id: \.element) { index, tab in
+                TabOrderRow(tab: tab, index: index, count: order.count, dragging: dragging == tab) { offset in
+                    move(tab, by: offset)
+                }
+                .onDrag {
+                    dragging = tab
+                    return NSItemProvider(object: tab.rawValue as NSString)
+                }
+                .onDrop(of: [.text], delegate: TabDropDelegate(target: tab, order: $order, dragging: $dragging, commit: save))
+                if index < order.count - 1 { Divider().opacity(0.5) }
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: order)
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            let saved = Preferences.tabOrder()
+            if saved != order && dragging == nil { order = saved }
+        }
+    }
+
+    private func move(_ tab: NotchViewModel.Tab, by offset: Int) {
+        guard let from = order.firstIndex(of: tab) else { return }
+        let to = min(max(from + offset, 0), order.count - 1)
+        guard to != from else { return }
+        order.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        save()
+    }
+
+    private func save() { Preferences.setTabOrder(order) }
+}
+
+private struct TabDropDelegate: DropDelegate {
+    let target: NotchViewModel.Tab
+    @Binding var order: [NotchViewModel.Tab]
+    @Binding var dragging: NotchViewModel.Tab?
+    let commit: () -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let dragging, dragging != target,
+              let from = order.firstIndex(of: dragging), let to = order.firstIndex(of: target) else { return }
+        order.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        commit()
+        return true
+    }
+}
+
+private struct TabOrderRow: View {
+    let tab: NotchViewModel.Tab
+    let index: Int
+    let count: Int
+    let dragging: Bool
+    let move: (Int) -> Void
+    @AppStorage private var visible: Bool
+    @State private var hovering = false
+
+    init(tab: NotchViewModel.Tab, index: Int, count: Int, dragging: Bool, move: @escaping (Int) -> Void) {
+        self.tab = tab
+        self.index = index
+        self.count = count
+        self.dragging = dragging
+        self.move = move
+        _visible = AppStorage(wrappedValue: true, Self.visibilityKey(tab) ?? "_alwaysVisibleTab")
+    }
+
+    private static func visibilityKey(_ tab: NotchViewModel.Tab) -> String? {
+        switch tab {
+        case .home: nil
+        case .notifications: Preferences.Key.showNotificationsTab
+        case .timer: Preferences.Key.showTimerTab
+        case .notes: Preferences.Key.showNotesTab
+        case .shelf: Preferences.Key.showShelfTab
+        case .capture: Preferences.Key.showCaptureTab
+        case .claude: Preferences.Key.showClaudeTab
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .help("Glisser pour déplacer")
+            Image(systemName: tab.symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Self.color(tab)))
+            Text(tab == .capture ? "Capture d'écran" : tab.title)
+                .foregroundStyle(Self.visibilityKey(tab) == nil || visible ? .primary : .secondary)
+            Spacer()
+            HStack(spacing: 2) {
+                arrow("chevron.up", enabled: index > 0, help: "Monter") { move(-1) }
+                arrow("chevron.down", enabled: index < count - 1, help: "Descendre") { move(1) }
+            }
+            .opacity(hovering ? 1 : 0.35)
+            if Self.visibilityKey(tab) != nil {
+                Toggle("", isOn: $visible)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            } else {
+                Text("Toujours")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 52, alignment: .trailing)
+            }
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .opacity(dragging ? 0.4 : 1)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(tab.title), position \(index + 1) sur \(count)")
+    }
+
+    private func arrow(_ symbol: String, enabled: Bool, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(!enabled)
+        .help(help)
+        .accessibilityLabel("\(help) \(tab.title)")
+    }
+
+    private static func color(_ tab: NotchViewModel.Tab) -> Color {
+        switch tab {
+        case .home: .blue
+        case .notifications: .red
+        case .timer: .orange
+        case .notes: .yellow
+        case .shelf: .teal
+        case .capture: .purple
+        case .claude: Color(red: 0.85, green: 0.47, blue: 0.34)
         }
     }
 }

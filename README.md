@@ -18,9 +18,9 @@ Libre, open source, native et légère.
 
 ---
 
-Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la manière de la Dynamic Island de l'iPhone : la musique en cours, vos notifications (avec réponse directe), des notes et croquis rapides, un minuteur, le calendrier, le volume, la batterie, vos AirPods et une étagère de fichiers. Tout est animé avec des ressorts fluides, et l'app consomme **environ 0 % de CPU au repos**.
+Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la manière de la Dynamic Island de l'iPhone : la musique en cours, vos notifications (avec réponse directe), des notes et croquis rapides, une question rapide à Claude, un minuteur, le calendrier, le volume, la batterie, vos AirPods et une étagère de fichiers. Tout est animé avec des ressorts fluides, et l'app consomme **environ 0 % de CPU au repos**.
 
-> *English summary: Islet is a free, open-source, native macOS app that turns the MacBook notch into a Dynamic Island: now playing, notifications with inline replies, quick notes and sketches (global shortcut), timer, calendar, volume/battery/AirPods activities, a file shelf, and full theming (light/dark, Liquid Glass, accent colours). macOS 14+, Apple Silicon and Intel. The interface is in French.*
+> *English summary: Islet is a free, open-source, native macOS app that turns the MacBook notch into a Dynamic Island: now playing, notifications with inline replies, quick notes and sketches (global shortcut), quick questions to Claude (through Claude Code and your Claude account), timer, calendar, volume/battery/AirPods activities, a file shelf, and full theming (light/dark, Liquid Glass, accent colours). macOS 14+, Apple Silicon and Intel. The interface is in French.*
 
 ## Fonctionnalités
 
@@ -36,6 +36,7 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 | ![Volume](docs/images/closed-volume.png) | **Volume, batterie, écran verrouillé** : HUD de volume, animation de recharge, cadenas qui s'ouvre au déverrouillage. |
 | ![Enregistrement de l'écran](docs/images/closed-recording.png) | **Enregistrement** : point rouge et durée pendant une vidéo de l'écran. Un clic l'arrête. |
 | ![Capture enregistrée](docs/images/closed-captured.png) | **Capture enregistrée** : la vignette tombe dans l'encoche, prête à être glissée vers une app. |
+| ![Fichiers glissés vers l'encoche](docs/images/closed-file-drag.png) | **Étagère** : dès que vous glissez des fichiers, l'encoche vous invite à les déposer. |
 
 ### Dans l'île ouverte
 
@@ -49,11 +50,15 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 | ![Onglet Notes : une note avec liste de cases à cocher](docs/images/open-notes-text.png) | ![Onglet Notes : un croquis](docs/images/open-notes.png) |
 | Le titre se met en forme tout seul, `- ` lance une liste à puces et `[] ` une liste de cases à cocher. | Stylo à encre vivante, surligneur, formes, gomme. **Maintenez à la fin d'un trait** pour le redresser en ligne, rectangle ou ellipse. |
 
-![Onglet Capture](docs/images/open-capture.png)
+| Claude | Capture |
+|---|---|
+| ![Onglet Claude](docs/images/open-claude.png) | ![Onglet Capture](docs/images/open-capture.png) |
+| Une question rapide, la réponse en direct. Résumer, expliquer, corriger ou traduire le texte copié en un clic. | Écran, fenêtre ou zone, en photo ou en vidéo. |
 
 - **Accueil** : lecteur complet (pochette au format réel, barre de progression déplaçable, volume) et calendrier de la semaine avec les événements du jour.
 - **Notes** : prenez une note ou faites un schéma sans quitter ce que vous faites. **⌃⌥N, depuis n'importe quelle app**, ouvre l'île sur une note vierge, prête à écrire ; Échap la referme. L'île s'agrandit sur cet onglet pour laisser de la place. Les croquis : stylo dont l'épaisseur suit la vitesse du geste, surligneur, ligne, flèche, rectangle et ellipse (⇧ pour contraindre), gomme, 7 couleurs, 3 épaisseurs, annuler / rétablir (⌘Z, ⇧⌘Z). Copiez une note ou glissez-la dans une autre app : le texte tel quel, le croquis en image PNG sur fond blanc. Une note supprimée se récupère quelques secondes avec « Annuler ».
-- **Étagère** : glissez des fichiers sur l'encoche pour les garder sous la main, puis glissez-les ailleurs ou envoyez-les par AirDrop.
+- **Étagère** : glissez des fichiers ou des dossiers sur l'encoche pour les garder sous la main, puis glissez-les ailleurs ou envoyez-les par AirDrop.
+- **Claude** : une question rapide à Claude, réponse en direct dans l'île (suite de conversation, copie, actions sur le texte copié). Utilise [Claude Code](https://code.claude.com/docs) et votre compte Claude, sans clé API ; connexion possible depuis l'île.
 - **Capture** : toutes les captures de macOS en un clic. Photo de l'écran, d'une fenêtre ou d'une zone ; vidéo de l'écran ou d'une zone. Délai (3, 5 ou 10 s, avec compte à rebours dans l'encoche), copie dans le presse-papiers, curseur, micro, clics. Pendant un enregistrement, l'encoche affiche un point rouge et la durée : un clic dessus l'arrête. La capture « tombe » ensuite dans l'encoche ; glissez sa vignette vers n'importe quelle app. Les fichiers vont dans le dossier choisi pour les captures de macOS (⇧⌘5 › Options).
 
 ## Installation
@@ -147,7 +152,8 @@ Dans **Réglages → Apparence**, avec un aperçu en direct :
 - **Taille** de l'île ouverte : compacte, standard ou large.
 - **Animations** : douces, standard ou vives. « Réduire les animations » de macOS est respecté.
 - **Effets** : ombre portée, liseré lumineux.
-- **Onglets** visibles : Notifications, Minuteur, Notes, Étagère, Capture.
+- **Onglets** : ordre (glisser-déposer ou flèches) et visibilité de chaque onglet.
+- **Claude** : modèle (Opus 5.5, Sonnet 5.5, Haiku 5.5) et profondeur des réponses (rapides, équilibrées, approfondies).
 
 Le raccourci des notes rapides se choisit dans **Réglages → Général → Notes** (⌃⌥N, ⌥⌘N, ⌃⌥⌘N ou aucun).
 
@@ -159,6 +165,7 @@ Les **activités** (musique, volume, batterie, appareil audio, rappels de calend
 
 - **Aucune télémétrie**, aucun compte, aucune donnée envoyée. Connexions réseau : les pochettes Spotify, et GitHub pour les mises à jour (désactivable).
 - **Notifications** gardées en mémoire uniquement (40 au plus), effacées à la fermeture d'Islet.
+- **Claude** : les questions sont envoyées à Anthropic via Claude Code, avec votre compte ; Islet ne stocke ni identifiants ni conversations (rien n'est enregistré sur disque, sessions non sauvegardées).
 - **Notes** enregistrées sur ce Mac uniquement (`~/Library/Application Support/Islet/Notes.json`, lisible par vous seul). Le raccourci global ne demande aucune autorisation : Islet ne voit aucune autre frappe.
 - **Code signé** avec le Hardened Runtime. Scripts AppleScript constants, sans injection possible.
 - **Mises à jour vérifiées** : empreinte SHA-256 et signature du projet contrôlées avant toute installation.
@@ -194,6 +201,8 @@ swift run Islet --readme-shots docs/images  # les captures de ce README
 # sans toucher à vos notes, depuis un terminal autorisé à enregistrer l'écran :
 CONFIG=debug ./scripts/build.sh
 build/Islet.app/Contents/MacOS/Islet --notes-selftest /tmp/notes-test
+# Onglet Claude (pose une vraie question avec votre compte) et invitation au dépôt :
+build/Islet.app/Contents/MacOS/Islet --claude-selftest /tmp/claude-test
 ```
 
 ### Architecture
@@ -204,7 +213,7 @@ Sources/Islet/
 ├── Window/     Panneau non activant, placement sur l'encoche, gestes, SkyLight (écran verrouillé)
 ├── Services/   Lecture, volume (CoreAudio), batterie (IOKit), calendrier (EventKit),
 │               notifications (Accessibilité), minuteur, verrouillage, étagère,
-│               notes (fichier local), raccourci global (Carbon)
+│               notes (fichier local), raccourci global (Carbon), Claude (Claude Code)
 └── Views/      Forme de l'île, vues fermée et ouverte, lecteur, calendrier, notifications,
                 minuteur, notes (TextKit, canevas Core Animation), étagère,
                 modèles 3D (SceneKit), réglages

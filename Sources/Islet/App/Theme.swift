@@ -115,6 +115,9 @@ struct IslandTheme: Equatable {
     var showShelfTab = true
     var showCaptureTab = true
     var showNotesTab = true
+    var showClaudeTab = true
+    /// Order of the open island's tabs, as arranged in Settings.
+    var tabOrder: [NotchViewModel.Tab] = NotchViewModel.Tab.allCases
     var systemIsDark = true
     var reduceMotion = false
 
@@ -226,6 +229,8 @@ final class ThemeStore: ObservableObject {
         theme.showShelfTab = defaults.bool(forKey: Preferences.Key.showShelfTab)
         theme.showCaptureTab = defaults.bool(forKey: Preferences.Key.showCaptureTab)
         theme.showNotesTab = defaults.bool(forKey: Preferences.Key.showNotesTab)
+        theme.showClaudeTab = defaults.bool(forKey: Preferences.Key.showClaudeTab)
+        theme.tabOrder = Preferences.tabOrder()
         theme.systemIsDark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) != .aqua
         theme.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         // Liquid Glass needs macOS 26; earlier systems keep the opaque island.

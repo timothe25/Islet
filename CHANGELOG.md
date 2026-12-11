@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 1.5.0
+
+- **Claude** (nouvel onglet) : posez une question rapide à Claude sans quitter ce que vous faites. La réponse s'affiche en direct dans l'île, avec suite de conversation, copie, reformulation et arrêt. Raccourcis « Résumer / Expliquer / Corriger / Traduire » appliqués au texte copié (le presse-papiers n'est lu qu'au clic). Passe par Claude Code et le compte Claude de ce Mac, sans clé API ; connexion possible depuis l'île si besoin. Modèle et profondeur des réponses dans Réglages › Apparence. Aucun processus en arrière-plan : l'outil ne tourne que le temps d'une réponse, et rien n'est conservé.
+- **Étagère** : déposer des fichiers ou des dossiers sur l'encoche fonctionne vraiment. Le serveur de fenêtres ne livrait jamais le glisser-déposer à l'île, placée dans l'espace de l'écran verrouillé : une fenêtre de dépôt invisible prend le relais pendant un glisser de fichiers, avec un filet de secours au relâchement. Dès qu'un glisser de fichiers commence, l'encoche affiche « Déposer » ; la zone de dépôt déborde largement autour de l'encoche.
+- **Onglets** : ordre libre dans Réglages › Apparence (glisser-déposer ou flèches), avec l'interrupteur de chaque onglet sur la même ligne.
+- **Centre audio** : fermeture soignée, identique quelle que soit la façon de fermer (icône, clic ailleurs, Échap) : la bulle se replie vers sa flèche puis s'efface, et repart d'où elle en était si on la rouvre pendant l'animation. L'ombre ne saute plus au clic à l'extérieur (elle est désormais dessinée par Islet, et non plus par macOS qui la change dès que la fenêtre perd le focus).
+- **Île en Liquid Glass** : elle ne vire plus au presque noir quand elle prend le clavier (saisie d'une note, d'une question à Claude) ou après un clic alors qu'Islet était l'app active ; le verre garde le même aspect en toutes circonstances.
+
 ## 1.4.0
 
 - **Notes** (nouvel onglet) : notes et croquis rapides, enregistrés sur ce Mac uniquement. L'île s'étire en hauteur sur cet onglet pour laisser de la place.

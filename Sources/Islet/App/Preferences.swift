@@ -32,6 +32,13 @@ enum Preferences {
         static let showShelfTab = "showShelfTab"
         static let showCaptureTab = "showCaptureTab"
         static let showNotesTab = "showNotesTab"
+        static let showClaudeTab = "showClaudeTab"
+        /// Comma-separated tab identifiers, in the user's order.
+        static let tabOrder = "tabOrder"
+
+        // Claude
+        static let claudeModel = "claudeModel"
+        static let claudeEffort = "claudeEffort"
 
         // Notes
         static let quickNoteShortcut = "quickNoteShortcut"
@@ -72,6 +79,9 @@ enum Preferences {
             Key.showShelfTab: true,
             Key.showCaptureTab: true,
             Key.showNotesTab: true,
+            Key.showClaudeTab: true,
+            Key.claudeModel: ClaudeService.Model.opus.rawValue,
+            Key.claudeEffort: ClaudeService.Effort.low.rawValue,
             Key.quickNoteShortcut: QuickNoteShortcut.controlOptionN.rawValue,
             Key.captureDelay: 0,
             Key.captureToClipboard: false,
@@ -83,5 +93,25 @@ enum Preferences {
 
     static func bool(_ key: String) -> Bool {
         UserDefaults.standard.bool(forKey: key)
+    }
+
+    /// The tabs in the user's order. Unknown names are dropped; tabs added by a newer
+    /// version (missing from the saved order) keep their default place.
+    static func tabOrder() -> [NotchViewModel.Tab] {
+        let saved = (UserDefaults.standard.string(forKey: Key.tabOrder) ?? "")
+            .split(separator: ",").compactMap { NotchViewModel.Tab(rawValue: String($0)) }
+        var order: [NotchViewModel.Tab] = []
+        for tab in saved where !order.contains(tab) { order.append(tab) }
+        for (index, tab) in NotchViewModel.Tab.allCases.enumerated() where !order.contains(tab) {
+            // Right after the tab that precedes it by default, or first.
+            let before = NotchViewModel.Tab.allCases[..<index].last(where: { order.contains($0) })
+            let at = before.flatMap { order.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+            order.insert(tab, at: at)
+        }
+        return order
+    }
+
+    static func setTabOrder(_ order: [NotchViewModel.Tab]) {
+        UserDefaults.standard.set(order.map(\.rawValue).joined(separator: ","), forKey: Key.tabOrder)
     }
 }

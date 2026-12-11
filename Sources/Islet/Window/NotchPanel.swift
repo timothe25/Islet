@@ -29,6 +29,15 @@ final class NotchPanel: NSPanel {
     var allowsKey = false
 
     override var canBecomeKey: Bool { allowsKey }
+
+    /// The island keeps one look whether or not it has the keyboard: as the key window,
+    /// Liquid Glass switches to its "active" rendering, much darker, so the island turned
+    /// nearly black while typing a note (and after a click once Islet was active).
+    /// AppKit asks the window through these (private) hooks; if they ever go away, the
+    /// overrides are simply never called.
+    @objc func _hasActiveAppearance() -> Bool { false }
+    @objc func _hasActiveAppearanceIgnoringKeyFocus() -> Bool { false }
+    @objc func _hasKeyAppearance() -> Bool { false }
     override var canBecomeMain: Bool { false }
 }
 
@@ -57,11 +66,7 @@ final class NotchContainerView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    private static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-
-    private func fileURLs(_ info: NSDraggingInfo) -> [URL] {
-        (info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: Self.fileOptions) as? [URL]) ?? []
-    }
+    private func fileURLs(_ info: NSDraggingInfo) -> [URL] { FileDrag.urls(on: info.draggingPasteboard) }
 
     private func setDragTargeted(_ targeted: Bool) {
         guard targeted != dragTargeted else { return }

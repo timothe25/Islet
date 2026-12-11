@@ -32,6 +32,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let index = CommandLine.arguments.firstIndex(of: "--notes-selftest"), index + 1 < CommandLine.arguments.count {
             NotesSelfTest.run(vm: viewModel, output: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
         }
+        if let index = CommandLine.arguments.firstIndex(of: "--claude-selftest"), index + 1 < CommandLine.arguments.count {
+            ClaudeSelfTest.run(vm: viewModel, output: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
+        if let index = CommandLine.arguments.firstIndex(of: "--audio-panel-test"), index + 1 < CommandLine.arguments.count {
+            let output = URL(fileURLWithPath: CommandLine.arguments[index + 1])
+            try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard let self else { return }
+                self.statusItemClicked()
+                func grab(_ name: String) {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                    // Whole menu bar corner, to see the shadow too.
+                    process.arguments = ["-x", "-R", "1100,0,452,600", output.appendingPathComponent(name + ".png").path]
+                    try? process.run()
+                }
+                try? await Task.sleep(for: .milliseconds(700))
+                grab("open")
+                try? await Task.sleep(for: .milliseconds(600))
+                self.statusItemClicked()
+                for i in 0..<4 {
+                    grab("close-\(i)")
+                    try? await Task.sleep(for: .milliseconds(70))
+                }
+                try? await Task.sleep(for: .milliseconds(800))
+                NSApp.terminate(nil)
+            }
+        }
         if CommandLine.arguments.contains("--open-notes") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.viewModel.open(tab: .notes) }
         }

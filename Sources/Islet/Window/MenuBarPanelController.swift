@@ -11,14 +11,18 @@ import SwiftUI
 /// material forced to its active state, with a tint of the window colour on top, so the
 /// bubble looks the same before and after a click and stays readable on any wallpaper.
 ///
-/// It grows out of its arrow tip on a soft spring (scale + fade), and shrinks back
-/// into it when dismissed.
+/// It grows out of its arrow tip on a soft spring (scale + fade), and folds back into it
+/// when dismissed, the same way whatever closes it (its icon, a click elsewhere, Échap).
+/// The shadow is drawn here rather than by the window server, which swaps a key window's
+/// shadow for a smaller one the instant it loses focus (a click elsewhere): the bubble used
+/// to visibly jump before fading.
 @MainActor
 final class MenuBarPanelController: NSObject, NSWindowDelegate {
     static let width: CGFloat = 330
     private static let gap: CGFloat = 2
 
     private let panel: AudioPanelWindow
+    private let stage: BubbleStage
     private let bubble: BubbleView
     private let host: NSHostingView<AnyView>
     /// Height of the SwiftUI content (the bubble adds its arrow on top).
@@ -35,6 +39,7 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
         panel = AudioPanelWindow(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 400),
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         bubble = BubbleView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 400 + Bubble.arrowHeight))
+        stage = BubbleStage(bubble: bubble)
         host = NSHostingView(rootView: AnyView(content))
         super.init()
 
@@ -42,7 +47,7 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
         panel.level = .popUpMenu
         panel.backgroundColor = .clear
         panel.isOpaque = false
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
@@ -54,7 +59,9 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
         host.autoresizingMask = [.width, .height]
         bubble.contentHost = host
 
-        panel.contentView = bubble
+        let root = BubbleRootView(stage: stage)
+        root.onClickOutsideBubble = { [weak self] in self?.close() }
+        panel.contentView = root
     }
 
     // MARK: - Show / hide
@@ -68,21 +75,16 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
         if fitting > 40 { height = ceil(fitting) }
 
         let frame = targetFrame()
-        panel.setFrame(frame, display: false)
+        if !panel.isVisible || panel.frame.size != frame.size || panel.frame.origin != frame.origin {
+            panel.setFrame(frame, display: false)
+        }
         bubble.arrowX = arrowX(in: frame)
-        panel.invalidateShadow()
 
         NSApp.activate()
-        panel.alphaValue = 0
+        let wasVisible = panel.isVisible
         panel.makeKeyAndOrderFront(nil)
-
-        // Grows out of the arrow tip: a soft spring on the scale, a quick fade.
-        bubble.animateScale(from: 0.86, to: 1, spring: true)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.16
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel.animator().alphaValue = 1
-        }
+        // Grows out of the arrow tip (or turns back mid-close, from where it was).
+        stage.present(from: wasVisible ? nil : (scale: 0.86, opacity: 0))
         installMonitors()
         onVisibilityChange?(true)
     }
@@ -93,19 +95,12 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
         removeMonitors()
         onVisibilityChange?(false)
         let panel = self.panel
-        bubble.animateScale(from: 1, to: 0.92, spring: false)
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.15
-            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            panel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.closing else { return }
-                panel.orderOut(nil)
-                self.bubble.resetScale()
-                self.closing = false
-            }
-        })
+        stage.dismiss { [weak self] in
+            guard let self, self.closing else { return }
+            panel.orderOut(nil)
+            self.stage.reset()
+            self.closing = false
+        }
     }
 
     /// Follows the content's height with its own curve, top edge (and arrow) pinned.
@@ -119,12 +114,19 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
             context.timingFunction = CAMediaTimingFunction(controlPoints: 0.42, 0, 0.58, 1)
             context.allowsImplicitAnimation = true
             panel.animator().setFrame(targetFrame(), display: true)
-        }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated { self?.panel.invalidateShadow() }
         })
     }
 
+    /// The window: the bubble plus room around it for the shadow (the arrow tip is the
+    /// top edge).
     private func targetFrame() -> NSRect {
+        let bubble = bubbleFrame()
+        let m = BubbleStage.margin
+        return NSRect(x: bubble.minX - m.width, y: bubble.minY - m.height, width: bubble.width + m.width * 2,
+                      height: bubble.height + m.height)
+    }
+
+    private func bubbleFrame() -> NSRect {
         let size = NSSize(width: Self.width, height: height + Bubble.arrowHeight)
         guard let anchor = anchor?() else {
             let screen = NSScreen.main?.visibleFrame ?? .zero
@@ -139,7 +141,8 @@ final class MenuBarPanelController: NSObject, NSWindowDelegate {
 
     /// Where the arrow sits along the top edge: under the icon, even when the bubble is
     /// pushed sideways by the edge of the screen.
-    private func arrowX(in frame: NSRect) -> CGFloat {
+    private func arrowX(in window: NSRect) -> CGFloat {
+        let frame = window.insetBy(dx: BubbleStage.margin.width, dy: 0)
         guard let anchor = anchor?() else { return frame.width - 40 }
         let margin = Bubble.radius + Bubble.arrowWidth / 2 + 2
         return min(max(anchor.midX - frame.minX, margin), frame.width - margin)
@@ -269,50 +272,11 @@ private final class BubbleView: NSVisualEffectView {
             Bubble.path(in: rect, arrowX: arrowX).fill()
             return true
         }
+        onShapeChange?()
     }
 
-    // MARK: Scale animation (around the arrow tip)
+    var onShapeChange: (() -> Void)?
 
-    private func transform(scale: CGFloat) -> CATransform3D {
-        // Layer-backed views scale around their origin: move the tip there and back.
-        let tip = CGPoint(x: arrowX, y: bounds.height)
-        var t = CATransform3DMakeTranslation(tip.x, tip.y, 0)
-        t = CATransform3DScale(t, scale, scale, 1)
-        return CATransform3DTranslate(t, -tip.x, -tip.y, 0)
-    }
-
-    func animateScale(from: CGFloat, to: CGFloat, spring: Bool) {
-        guard let layer else { return }
-        let animation: CABasicAnimation
-        if spring && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            let springAnimation = CASpringAnimation(keyPath: "transform")
-            springAnimation.mass = 1
-            springAnimation.stiffness = 260
-            springAnimation.damping = 24
-            springAnimation.initialVelocity = 0
-            springAnimation.duration = springAnimation.settlingDuration
-            animation = springAnimation
-        } else {
-            animation = CABasicAnimation(keyPath: "transform")
-            animation.duration = 0.15
-            animation.timingFunction = CAMediaTimingFunction(name: .easeIn)
-        }
-        animation.fromValue = transform(scale: from)
-        animation.toValue = transform(scale: to)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.transform = transform(scale: to)
-        CATransaction.commit()
-        layer.add(animation, forKey: "bubbleScale")
-    }
-
-    func resetScale() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.removeAnimation(forKey: "bubbleScale")
-        layer?.transform = CATransform3DIdentity
-        CATransaction.commit()
-    }
 }
 
 /// Window-coloured veil over the material (follows light / dark mode).
@@ -341,4 +305,178 @@ private final class BubbleEdgeView: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+// MARK: - Stage (shadow + motion)
+
+/// Holds the bubble and its shadow, and moves them as one: scale around the arrow tip and
+/// opacity, both in Core Animation (no window alpha, no window-server shadow).
+private final class BubbleStage: NSView {
+    /// Room around the bubble for its shadow (sides, and below).
+    static let margin = CGSize(width: 34, height: 46)
+
+    private let bubble: BubbleView
+    private let shadowView = NSView()
+
+    init(bubble: BubbleView) {
+        self.bubble = bubble
+        super.init(frame: bubble.frame)
+        wantsLayer = true
+        shadowView.wantsLayer = true
+        for view in [shadowView, bubble] as [NSView] {
+            view.frame = bounds
+            view.autoresizingMask = [.width, .height]
+            addSubview(view)
+        }
+        if let layer = shadowView.layer {
+            layer.shadowColor = NSColor.black.cgColor
+            layer.shadowOpacity = 0.32
+            layer.shadowRadius = 18
+            layer.shadowOffset = CGSize(width: 0, height: -10)
+        }
+        bubble.onShapeChange = { [weak self] in self?.updateShadowPath() }
+        updateShadowPath()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        updateShadowPath()
+    }
+
+    private func updateShadowPath() {
+        guard let layer = shadowView.layer, bounds.width > 0 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.shadowPath = Bubble.path(in: bounds, arrowX: bubble.arrowX).cgPath
+        CATransaction.commit()
+    }
+
+    // MARK: Motion
+
+    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    private func transform(scale: CGFloat) -> CATransform3D {
+        // Layer-backed views scale around their origin: move the arrow tip there and back.
+        let tip = CGPoint(x: bubble.arrowX, y: bounds.height)
+        var t = CATransform3DMakeTranslation(tip.x, tip.y, 0)
+        t = CATransform3DScale(t, scale, scale, 1)
+        return CATransform3DTranslate(t, -tip.x, -tip.y, 0)
+    }
+
+    /// Where the bubble is right now (mid-animation included).
+    private var current: (scale: CGFloat, opacity: Float) {
+        let presented = layer?.presentation() ?? layer
+        let scale = presented.map { sqrt($0.transform.m11 * $0.transform.m11 + $0.transform.m12 * $0.transform.m12) } ?? 1
+        return (scale, presented?.opacity ?? 1)
+    }
+
+    /// Opens: from `start`, or from wherever a close in progress has got to.
+    func present(from start: (scale: CGFloat, opacity: Float)?) {
+        guard let layer else { return }
+        let from = start ?? current
+        layer.removeAllAnimations()
+        set(scale: 1, opacity: 1)
+
+        let scale: CABasicAnimation
+        if reduceMotion {
+            scale = CABasicAnimation(keyPath: "transform")
+            scale.duration = 0.01
+        } else {
+            let spring = CASpringAnimation(keyPath: "transform")
+            spring.mass = 1
+            spring.stiffness = 260
+            spring.damping = 24
+            spring.duration = spring.settlingDuration
+            scale = spring
+        }
+        scale.fromValue = transform(scale: from.scale)
+        scale.toValue = transform(scale: 1)
+        layer.add(scale, forKey: "scale")
+
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = from.opacity
+        fade.toValue = 1
+        fade.duration = reduceMotion ? 0.2 : 0.18 * Double(1 - from.opacity) + 0.02
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: "opacity")
+    }
+
+    /// Closes: the bubble folds back into its arrow tip on a soft ease-in-out while it
+    /// fades, the fade starting a beat later so the motion reads before it disappears.
+    func dismiss(completion: @escaping @MainActor () -> Void) {
+        guard let layer else { return completion() }
+        let from = current
+        layer.removeAllAnimations()
+        let endScale: CGFloat = reduceMotion ? 1 : 0.84
+        set(scale: endScale, opacity: 0)
+
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { completion() } }
+        let duration = reduceMotion ? 0.2 : 0.3
+        let scale = CABasicAnimation(keyPath: "transform")
+        scale.fromValue = transform(scale: from.scale)
+        scale.toValue = transform(scale: endScale)
+        scale.duration = duration
+        scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.45, 0, 0.55, 1)
+        layer.add(scale, forKey: "scale")
+
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = from.opacity
+        fade.toValue = 0
+        fade.beginTime = CACurrentMediaTime() + (reduceMotion ? 0 : 0.05)
+        fade.duration = duration - (reduceMotion ? 0 : 0.05)
+        fade.fillMode = .backwards
+        fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.8, 0.6)
+        layer.add(fade, forKey: "opacity")
+        CATransaction.commit()
+    }
+
+    func reset() {
+        layer?.removeAllAnimations()
+        set(scale: 1, opacity: 1)
+    }
+
+    private func set(scale: CGFloat, opacity: Float) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.transform = transform(scale: scale)
+        layer?.opacity = opacity
+        CATransaction.commit()
+    }
+}
+
+/// The window's content: the stage, inset to leave room for the shadow. A click on the
+/// shadow (outside the bubble) closes it, like a click anywhere else.
+private final class BubbleRootView: NSView {
+    var onClickOutsideBubble: (() -> Void)?
+    private let stage: BubbleStage
+
+    init(stage: BubbleStage) {
+        self.stage = stage
+        super.init(frame: NSRect(x: 0, y: 0, width: stage.frame.width + BubbleStage.margin.width * 2,
+                                 height: stage.frame.height + BubbleStage.margin.height))
+        stage.frame = NSRect(x: BubbleStage.margin.width, y: BubbleStage.margin.height,
+                             width: stage.frame.width, height: stage.frame.height)
+        // Fixed width and margins: the bubble follows the window's height, top edge pinned.
+        stage.autoresizingMask = [.height]
+        addSubview(stage)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        guard bounds.contains(local) else { return nil }
+        return stage.frame.contains(local) ? super.hitTest(point) ?? self : self
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if !stage.frame.contains(convert(event.locationInWindow, from: nil)) { onClickOutsideBubble?() }
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

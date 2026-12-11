@@ -28,6 +28,15 @@ final class NotchWindowController {
     /// Where a press started in another app while the island was open (nil once it's a drag).
     private var outsidePressLocation: NSPoint?
 
+    /// Files dragged toward the island (see `FileDropCatcher`).
+    private lazy var dropCatcher = FileDropCatcher(level: panel.level)
+    /// Drag pasteboard's change count when the mouse button went down in another app.
+    private var dragPasteboardBaseline: Int?
+    private var fileDragTask: Task<Void, Never>?
+    private var fileDragActive = false
+    private var fileDragInZone = false
+    private var fileDropDelivered = false
+
     private var scrollAccumulation: CGSize = .zero
     private var scrollGestureConsumed = false
     private var scrollGestureStartedInHeader = false
@@ -44,10 +53,12 @@ final class NotchWindowController {
         container.onPointerUpdate = { [weak self] in self?.evaluatePointer() }
         container.isOpen = { [weak self] in self?.viewModel.status == .open }
         container.onDragTargeted = { [weak self] targeted in self?.viewModel.setDropTargeted(targeted) }
-        container.onDrop = { [weak self] urls in
-            Self.log.notice("Drop: \(urls.count, privacy: .public) file(s)")
-            return self?.viewModel.handleDrop(urls) ?? false
+        container.onDrop = { [weak self] urls in self?.deliverDrop(urls, via: "panel") ?? false }
+        dropCatcher.onTargeted = { [weak self] targeted in
+            guard let self, self.fileDragActive else { return }
+            if targeted { self.setFileDragInZone(true) }
         }
+        dropCatcher.onDrop = { [weak self] urls in self?.deliverDrop(urls, via: "catcher") ?? false }
         container.onClickOutsideIsland = { [weak self] in
             Self.log.notice("Close: click outside the island")
             self?.viewModel.close()
@@ -124,6 +135,7 @@ final class NotchWindowController {
     }
 
     private func handleOutsideMouse(_ type: NSEvent.EventType, at location: NSPoint) {
+        trackFileDrag(type)
         // Never a click "outside" if it landed on the island itself (it went through it).
         if type == .leftMouseDown || type == .rightMouseDown, viewModel.status == .open,
            let island = islandRectOnScreen(), island.contains(location) {
@@ -202,6 +214,8 @@ final class NotchWindowController {
         let target = targetWindowSize()
         shrinkWork?.cancel()
 
+        if fileDragActive { dropCatcher.show(over: dropZone()) }
+
         // Grow immediately (content animates inside), shrink once the close animation is over.
         let grown = CGSize(width: max(target.width, currentSize.width), height: max(target.height, currentSize.height))
         if grown != currentSize { applyFrame(size: grown) }
@@ -233,6 +247,112 @@ final class NotchWindowController {
         // so without it a resize isn't shown and wide activities (the padlock) get clipped
         // by the old, narrower window.
         panel.setFrame(frame, display: true)
+    }
+
+    // MARK: - Files dragged onto the island
+
+    /// A press in another app: remember the drag pasteboard's state, to tell a file drag
+    /// (Finder writes the files there) from any other drag (text selection, a window…).
+    /// No permission needed: these are the same mouse-button events as the click monitor.
+    private func trackFileDrag(_ type: NSEvent.EventType) {
+        switch type {
+        case .leftMouseDown:
+            fileDragTask?.cancel()
+            fileDragTask = nil
+            if fileDragActive { endFileDrag() }
+            dragPasteboardBaseline = NSPasteboard(name: .drag).changeCount
+        case .leftMouseDragged:
+            guard fileDragTask == nil, let baseline = dragPasteboardBaseline else { return }
+            // Once a drag session starts, the source app may keep the mouse events to itself:
+            // the button state is polled instead, only while the button stays down.
+            fileDragTask = Task { [weak self] in await self?.followDrag(baseline: baseline) }
+        default:
+            break
+        }
+    }
+
+    private func followDrag(baseline: Int) async {
+        let pasteboard = NSPasteboard(name: .drag)
+        let started = Date()
+        while !Task.isCancelled, NSEvent.pressedMouseButtons & 1 != 0 {
+            if fileDragActive {
+                setFileDragInZone(dropZone().contains(NSEvent.mouseLocation))
+                try? await Task.sleep(for: .milliseconds(50))
+            } else {
+                if pasteboard.changeCount != baseline && FileDrag.carriesFiles(pasteboard) {
+                    beginFileDrag()
+                    continue
+                }
+                // A drag that hasn't picked up files after a while never will (selection…).
+                if Date().timeIntervalSince(started) > 2 { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        guard !Task.isCancelled else { return }
+        fileDragTask = nil
+        dragPasteboardBaseline = nil
+        if fileDragActive { endFileDrag() }
+    }
+
+    private func beginFileDrag() {
+        guard screen != nil, !viewModel.lock.isLocked else { return }
+        Self.log.notice("File drag started")
+        fileDragActive = true
+        fileDragInZone = false
+        fileDropDelivered = false
+        // The panel lives in the lock-screen space, which never takes drops: let drags
+        // through it to the catcher underneath.
+        panel.ignoresMouseEvents = true
+        dropCatcher.show(over: dropZone())
+        viewModel.fileDragChanged(active: true)
+    }
+
+    private func endFileDrag() {
+        let inZone = fileDragInZone || dropZone().contains(NSEvent.mouseLocation)
+        // Read now: the source may clear the drag pasteboard soon after the drop.
+        let urls = inZone ? FileDrag.urls(on: NSPasteboard(name: .drag)) : []
+        fileDragActive = false
+        Task { [weak self] in
+            // Give AppKit's drop (on the catcher) time to land first.
+            try? await Task.sleep(for: .milliseconds(250))
+            guard let self, !self.fileDragActive else { return }
+            if inZone && !self.fileDropDelivered && !urls.isEmpty {
+                // Released over the island but the window server didn't route the drop to
+                // us (the source shows its slide-back): take the files anyway.
+                _ = self.deliverDrop(urls, via: "release")
+            }
+            self.panel.ignoresMouseEvents = false
+            self.dropCatcher.hide()
+            self.setFileDragInZone(false)
+            self.viewModel.fileDragChanged(active: false)
+        }
+    }
+
+    private func setFileDragInZone(_ inZone: Bool) {
+        guard inZone != fileDragInZone else { return }
+        fileDragInZone = inZone
+        viewModel.setDropTargeted(inZone)
+    }
+
+    private func deliverDrop(_ urls: [URL], via source: String) -> Bool {
+        Self.log.notice("Drop (\(source, privacy: .public)): \(urls.count, privacy: .public) item(s)")
+        fileDropDelivered = true
+        return viewModel.handleDrop(urls)
+    }
+
+    /// Where dropped files are taken: the open island, or a generous area around the notch
+    /// (the resting island hides behind the camera).
+    private func dropZone() -> NSRect {
+        guard let screen else { return .zero }
+        let notch = viewModel.notch
+        if viewModel.status == .open {
+            let size = viewModel.islandSize
+            return NSRect(x: notch.centerX - size.width / 2 - 16, y: screen.frame.maxY - size.height - 16,
+                          width: size.width + 32, height: size.height + 16)
+        }
+        let width = max(viewModel.islandSize.width, notch.size.width) + 200
+        let height = max(viewModel.islandSize.height, notch.size.height) + 44
+        return NSRect(x: notch.centerX - width / 2, y: screen.frame.maxY - height, width: width, height: height)
     }
 
     // MARK: - Keyboard

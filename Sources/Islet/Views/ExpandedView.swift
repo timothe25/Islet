@@ -32,6 +32,9 @@ struct ExpandedView: View {
                 case .capture:
                     CaptureView(vm: vm, capture: vm.capture, shelf: vm.shelf)
                         .transition(Self.page(.islandSlide(.trailing)))
+                case .claude:
+                    ClaudeView(vm: vm, claude: vm.claude)
+                        .transition(Self.page(.islandSlide(.trailing)))
                 }
             }
             .padding(.top, 10)
@@ -123,7 +126,7 @@ private struct TabSwitcher: View {
                 let selected = tab == item
                 Button {
                     // The island stretches to and from the taller Notes page on the opening spring.
-                    let stretches = item == .notes || tab == .notes
+                    let stretches = item.isTall != tab.isTall
                     withAnimation(stretches ? .islandOpen : .spring(response: 0.36, dampingFraction: 0.84)) { tab = item }
                 } label: {
                     HStack(spacing: 5) {

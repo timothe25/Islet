@@ -9,8 +9,10 @@ final class NotchViewModel: ObservableObject {
     enum Status: Equatable { case closed, peeking, open }
 
     enum Tab: String, CaseIterable, Identifiable {
-        case home, notifications, timer, notes, shelf, capture
+        case home, notifications, timer, notes, shelf, capture, claude
         var id: Self { self }
+        /// Pages that need more height: the island stretches when they show.
+        var isTall: Bool { self == .notes || self == .claude }
         var title: String {
             switch self {
             case .home: "Accueil"
@@ -19,6 +21,7 @@ final class NotchViewModel: ObservableObject {
             case .notes: "Notes"
             case .shelf: "Étagère"
             case .capture: "Capture"
+            case .claude: "Claude"
             }
         }
         var symbol: String {
@@ -29,6 +32,7 @@ final class NotchViewModel: ObservableObject {
             case .notes: "note.text"
             case .shelf: "tray.full.fill"
             case .capture: "camera.viewfinder"
+            case .claude: "sparkle"
             }
         }
     }
@@ -52,6 +56,8 @@ final class NotchViewModel: ObservableObject {
         case recording(started: Date)
         /// A screenshot just landed: thumbnail card under the camera.
         case captured(id: UUID)
+        /// Files are being dragged somewhere on screen: the island invites the drop.
+        case fileDrag
 
         /// Height the activity adds under the camera row.
         var extraHeight: CGFloat {
@@ -84,6 +90,7 @@ final class NotchViewModel: ObservableObject {
             case .captureCountdown: "countdown"
             case .recording: "recording"
             case .captured: "captured"
+            case .fileDrag: "fileDrag"
             }
         }
     }
@@ -128,6 +135,7 @@ final class NotchViewModel: ObservableObject {
     #else
     let notes = NotesStore()
     #endif
+    let claude = ClaudeService()
 
     var openSettings: (() -> Void)?
     /// Lets the panel take / release keyboard focus (set by the window controller).
@@ -164,7 +172,7 @@ final class NotchViewModel: ObservableObject {
     /// while it holds files).
     var visibleTabs: [Tab] {
         let theme = themeStore.theme
-        return Tab.allCases.filter { tab in
+        return theme.tabOrder.filter { tab in
             switch tab {
             case .home: true
             case .notifications: theme.showNotificationsTab
@@ -172,12 +180,13 @@ final class NotchViewModel: ObservableObject {
             case .notes: theme.showNotesTab || self.tab == .notes
             case .shelf: theme.showShelfTab || !shelf.items.isEmpty
             case .capture: theme.showCaptureTab || capture.isRecording || !capture.recents.isEmpty && tab == .capture
+            case .claude: theme.showClaudeTab || self.tab == .claude
             }
         }
     }
     /// Height of the open island's content (under the camera row). The Notes tab is
     /// taller, to leave room for writing and drawing: the island stretches when it shows.
-    var openContentHeight: CGFloat { tab == .notes ? Self.notesContentHeight : Self.baseContentHeight }
+    var openContentHeight: CGFloat { tab.isTall ? Self.notesContentHeight : Self.baseContentHeight }
     static let baseContentHeight: CGFloat = 178
     static let notesContentHeight: CGFloat = 262
     /// Extra height of the closed island while a track peek is shown.
@@ -207,6 +216,7 @@ final class NotchViewModel: ObservableObject {
         case .captureCountdown: return h + 22
         case .recording: return h + 34
         case .captured: return 74
+        case .fileDrag: return h + 34
         }
     }
 
@@ -452,8 +462,23 @@ final class NotchViewModel: ObservableObject {
     // MARK: - Drag & drop
 
     func setDropTargeted(_ targeted: Bool) {
+        guard targeted != isDropTargeted else { return }
         isDropTargeted = targeted
-        if targeted { open(tab: .shelf) }
+        if targeted {
+            if Preferences.bool(Preferences.Key.hapticFeedback) {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+            open(tab: .shelf)
+        }
+    }
+
+    /// Files are being dragged in another app: the closed island shows a drop invitation.
+    private(set) var fileDragging = false
+
+    func fileDragChanged(active: Bool) {
+        guard active != fileDragging else { return }
+        fileDragging = active
+        recomputeCompact()
     }
 
     func handleDrop(_ urls: [URL]) -> Bool {
@@ -674,7 +699,7 @@ final class NotchViewModel: ObservableObject {
     }
 
     private func recomputeCompact(animated: Bool = true) {
-        let next = captureHidesIsland ? .idle : (transient ?? baseCompact())
+        let next: Compact = captureHidesIsland ? .idle : (fileDragging && !lock.isLocked ? .fileDrag : (transient ?? baseCompact()))
         guard next != compact else { return }
         if next.kind != compact.kind { previousCompact = compact }
         if animated {
