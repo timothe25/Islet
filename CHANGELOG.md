@@ -11,6 +11,7 @@
 - Menu de l'icône d'Islet : « Nouvelle note ».
 - **Étagère** : glisser des fichiers sur l'île fonctionne de nouveau (ouverture sur l'Étagère et dépôt), y compris depuis le Finder.
 - **Changement d'onglet** plus fluide : la page précédente s'efface aussitôt et la suivante glisse juste derrière, sans superposition ; la fenêtre ne se redimensionne plus pendant l'animation.
+- **Île ouverte** : un clic sur une zone vide de l'île (notamment en Liquid Glass) ne la referme plus et n'atteint plus l'app en dessous ; seul un clic à l'extérieur la ferme.
 
 ## 1.3.1
 
