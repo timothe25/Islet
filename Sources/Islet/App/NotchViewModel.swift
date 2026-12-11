@@ -9,13 +9,14 @@ final class NotchViewModel: ObservableObject {
     enum Status: Equatable { case closed, peeking, open }
 
     enum Tab: String, CaseIterable, Identifiable {
-        case home, notifications, timer, shelf, capture
+        case home, notifications, timer, notes, shelf, capture
         var id: Self { self }
         var title: String {
             switch self {
             case .home: "Accueil"
             case .notifications: "Notifications"
             case .timer: "Minuteur"
+            case .notes: "Notes"
             case .shelf: "Étagère"
             case .capture: "Capture"
             }
@@ -25,6 +26,7 @@ final class NotchViewModel: ObservableObject {
             case .home: "house.fill"
             case .notifications: "bell.fill"
             case .timer: "timer"
+            case .notes: "note.text"
             case .shelf: "tray.full.fill"
             case .capture: "camera.viewfinder"
             }
@@ -118,6 +120,14 @@ final class NotchViewModel: ObservableObject {
     let themeStore = ThemeStore()
     let updater = UpdateService()
     let capture = ScreenCaptureService()
+    #if DEBUG
+    /// The self-test works on throwaway notes, never on the user's.
+    let notes = NotesStore(fileURL: CommandLine.arguments.contains("--notes-selftest") ? nil : NotesStore.defaultURL)
+    /// Self-test: keeps the island open whatever happens around it.
+    var debugKeepOpen = false
+    #else
+    let notes = NotesStore()
+    #endif
 
     var openSettings: (() -> Void)?
     /// Lets the panel take / release keyboard focus (set by the window controller).
@@ -159,12 +169,17 @@ final class NotchViewModel: ObservableObject {
             case .home: true
             case .notifications: theme.showNotificationsTab
             case .timer: theme.showTimerTab || timer.isActive
+            case .notes: theme.showNotesTab || self.tab == .notes
             case .shelf: theme.showShelfTab || !shelf.items.isEmpty
             case .capture: theme.showCaptureTab || capture.isRecording || !capture.recents.isEmpty && tab == .capture
             }
         }
     }
-    static let openContentHeight: CGFloat = 178
+    /// Height of the open island's content (under the camera row). The Notes tab is
+    /// taller, to leave room for writing and drawing: the island stretches when it shows.
+    var openContentHeight: CGFloat { tab == .notes ? Self.notesContentHeight : Self.baseContentHeight }
+    static let baseContentHeight: CGFloat = 178
+    static let notesContentHeight: CGFloat = 262
     /// Extra height of the closed island while a track peek is shown.
     nonisolated static let peekRowHeight: CGFloat = 26
     /// Extra height of the audio device connection card.
@@ -200,7 +215,7 @@ final class NotchViewModel: ObservableObject {
         let n = notch.size
         switch status {
         case .open:
-            return CGSize(width: openWidth, height: n.height + Self.openContentHeight)
+            return CGSize(width: openWidth, height: n.height + openContentHeight)
         case .closed where compact == .idle && notch.hasHardwareNotch:
             // At rest the island hides entirely behind the camera housing: `notch` is
             // overscanned to cover the hardware's edges while an activity shows, which
@@ -231,9 +246,11 @@ final class NotchViewModel: ObservableObject {
         }
     }
 
-    /// Frame of the island once open (including the flares).
+    /// Room the window keeps while the island is open or about to open: wide and tall
+    /// enough for the tallest page (Notes), so switching tabs never resizes the window in
+    /// the middle of the island's spring (a synchronous resize would stall its frames).
     var openFrameSize: CGSize {
-        CGSize(width: openWidth + 14 * 2, height: notch.size.height + Self.openContentHeight)
+        CGSize(width: openWidth + 14 * 2, height: notch.size.height + Self.notesContentHeight)
     }
 
     /// Total frame including the flares.
@@ -316,6 +333,9 @@ final class NotchViewModel: ObservableObject {
     func close() {
         hoverOpenTask?.cancel()
         guard status == .open else { return }
+        #if DEBUG
+        if debugKeepOpen { return }
+        #endif
         endComposing()
         // Content leaves first (fast), the shape follows; the open layout is unmounted
         // once invisible.
@@ -324,6 +344,7 @@ final class NotchViewModel: ObservableObject {
             status = .closed
             if tab == .shelf && shelf.items.isEmpty { tab = .home }
         }
+        notes.endSession()
         unmountTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(160))
             guard let self, !Task.isCancelled, self.status != .open else { return }
@@ -366,7 +387,25 @@ final class NotchViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Keyboard (replies)
+    // MARK: - Quick note
+
+    /// The quick-note shortcut: opens the island on a fresh note, ready to type. Pressed
+    /// again while typing, it puts the island away.
+    func quickNote() {
+        guard !lock.isLocked else { return }
+        if status == .open && tab == .notes && isComposing {
+            close()
+            return
+        }
+        withAnimation(NotesView.spring) { notes.prepareQuickNote() }
+        if status == .open {
+            withAnimation(.islandOpen) { tab = .notes }
+        } else {
+            open(tab: .notes)
+        }
+    }
+
+    // MARK: - Keyboard (replies, notes)
 
     func beginComposing() {
         guard !isComposing else { return }

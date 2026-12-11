@@ -156,6 +156,40 @@ enum DebugSnapshot {
             try? out.write(to: directory.appendingPathComponent("28-settings-previews.png"))
         }
 
+        // Notes tab: text, sketch, empty, light theme.
+        vm.notes.debugInject(NotesDemo.notes())
+        for (name, kind, theme) in [("34-notes-text", Note.Kind.text, IslandTheme()),
+                                    ("35-notes-sketch", .sketch, IslandTheme()),
+                                    ("37-notes-sketch-light", .sketch, themed { $0.appearance = .light; $0.accent = .indigo })] {
+            vm.themeStore.debugSet(theme)
+            if let note = vm.notes.notes.first(where: { $0.kind == kind }) { vm.notes.select(note.id) }
+            vm.debugForce(status: .open, compact: .idle, tab: .notes)
+            let view = ZStack(alignment: .top) {
+                LinearGradient(colors: [Color(red: 0.36, green: 0.42, blue: 0.62), Color(red: 0.75, green: 0.55, blue: 0.6)],
+                               startPoint: .top, endPoint: .bottom)
+                NotchRootView(vm: vm)
+            }
+            .frame(width: 820, height: 360)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            if let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+               let out = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                try? out.write(to: directory.appendingPathComponent("\(name).png"))
+            }
+        }
+        vm.themeStore.debugSet(IslandTheme())
+        vm.notes.debugInject([])
+        vm.debugForce(status: .open, compact: .idle, tab: .notes)
+        let empty = ImageRenderer(content: ZStack(alignment: .top) {
+            Color(red: 0.4, green: 0.45, blue: 0.62)
+            NotchRootView(vm: vm)
+        }.frame(width: 820, height: 360))
+        empty.scale = 2
+        if let image = empty.nsImage, let tiff = image.tiffRepresentation,
+           let out = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? out.write(to: directory.appendingPathComponent("36-notes-empty.png"))
+        }
+
         let kinds: [(String, AudioDeviceKind)] = [("earbuds", .earbuds), ("earbudsPro", .earbudsPro), ("overEar", .overEar),
                                                   ("headphones", .headphones), ("speaker", .speaker), ("laptop", .laptop), ("display", .display)]
         for (name, kind) in kinds {

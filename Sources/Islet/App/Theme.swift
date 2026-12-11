@@ -114,6 +114,7 @@ struct IslandTheme: Equatable {
     var showTimerTab = true
     var showShelfTab = true
     var showCaptureTab = true
+    var showNotesTab = true
     var systemIsDark = true
     var reduceMotion = false
 
@@ -224,6 +225,7 @@ final class ThemeStore: ObservableObject {
         theme.showTimerTab = defaults.bool(forKey: Preferences.Key.showTimerTab)
         theme.showShelfTab = defaults.bool(forKey: Preferences.Key.showShelfTab)
         theme.showCaptureTab = defaults.bool(forKey: Preferences.Key.showCaptureTab)
+        theme.showNotesTab = defaults.bool(forKey: Preferences.Key.showNotesTab)
         theme.systemIsDark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) != .aqua
         theme.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         // Liquid Glass needs macOS 26; earlier systems keep the opaque island.

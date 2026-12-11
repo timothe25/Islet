@@ -31,6 +31,10 @@ enum Preferences {
         static let showTimerTab = "showTimerTab"
         static let showShelfTab = "showShelfTab"
         static let showCaptureTab = "showCaptureTab"
+        static let showNotesTab = "showNotesTab"
+
+        // Notes
+        static let quickNoteShortcut = "quickNoteShortcut"
 
         // Screen capture
         static let captureDelay = "captureDelay"
@@ -67,6 +71,8 @@ enum Preferences {
             Key.showTimerTab: true,
             Key.showShelfTab: true,
             Key.showCaptureTab: true,
+            Key.showNotesTab: true,
+            Key.quickNoteShortcut: QuickNoteShortcut.controlOptionN.rawValue,
             Key.captureDelay: 0,
             Key.captureToClipboard: false,
             Key.captureCursor: false,

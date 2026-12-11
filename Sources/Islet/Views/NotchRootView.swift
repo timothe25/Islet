@@ -27,7 +27,6 @@ struct NotchRootView: View {
         .frame(width: size.width, height: size.height)
         .contentShape(shape)
         .gesture(TapGesture().onEnded { vm.islandTapped() }, including: vm.status == .open ? .subviews : .all)
-        .modifier(IslandDropTarget(vm: vm))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.islandTheme, theme)
         .accessibilityElement(children: .contain)
@@ -88,23 +87,6 @@ struct NotchRootView: View {
     }
 }
 
-/// Files dropped on the island go to the shelf.
-private struct IslandDropTarget: ViewModifier {
-    var vm: NotchViewModel
-
-    func body(content: Content) -> some View {
-        if SnapshotMode.isActive {
-            content
-        } else {
-            content.dropDestination(for: URL.self) { urls, _ in
-                vm.handleDrop(urls)
-            } isTargeted: { targeted in
-                vm.setDropTargeted(targeted)
-            }
-        }
-    }
-}
-
 /// The island's body. Closed: always solid black, to extend the hardware notch. Open:
 /// black, light, or Liquid Glass per the theme; the colours cross-fade with the shape.
 private struct IslandSurface: View {
@@ -115,6 +97,11 @@ private struct IslandSurface: View {
     var body: some View {
         let glass = open && theme.usesGlass
         ZStack {
+            // macOS lets clicks through a window's fully transparent pixels, to whatever
+            // app is below. Liquid Glass and the pages' faint fills can leave the island
+            // nearly transparent: an invisible veil keeps every click inside it ours (it
+            // would otherwise reach the app below and count as a click outside).
+            shape.fill(Color.black.opacity(0.012))
             if theme.usesGlass {
                 glassLayer
                     .opacity(glass ? 1 : 0)

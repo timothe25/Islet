@@ -39,8 +39,57 @@ final class NotchContainerView: NSView {
     var onPointerUpdate: (() -> Void)?
     var onClickOutsideIsland: (() -> Void)?
     var isOpen: () -> Bool = { false }
+    var onDragTargeted: ((Bool) -> Void)?
+    var onDrop: (([URL]) -> Bool)?
 
     private var trackingArea: NSTrackingArea?
+    private var dragTargeted = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        // Files dragged onto the island go to the shelf. Handled here rather than by a
+        // SwiftUI drop destination: the pasteboard is read as resolved file URLs (Finder
+        // hands out file reference URLs), and this view stays put while the island opens
+        // under the pointer.
+        registerForDraggedTypes([.fileURL])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+
+    private func fileURLs(_ info: NSDraggingInfo) -> [URL] {
+        (info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: Self.fileOptions) as? [URL]) ?? []
+    }
+
+    private func setDragTargeted(_ targeted: Bool) {
+        guard targeted != dragTargeted else { return }
+        dragTargeted = targeted
+        onDragTargeted?(targeted)
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard !fileURLs(sender).isEmpty else { return [] }
+        setDragTargeted(true)
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        dragTargeted ? .copy : []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { setDragTargeted(false) }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { dragTargeted }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = fileURLs(sender)
+        setDragTargeted(false)
+        return onDrop?(urls) ?? false
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) { setDragTargeted(false) }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -65,7 +114,10 @@ final class NotchContainerView: NSView {
         // Outside the island: catch the click only to close an open island; otherwise let
         // it through to whatever is below (the window can be larger than the island).
         guard islandRect().contains(local) else { return isOpen() ? self : nil }
-        return super.hitTest(point)
+        // Inside the island, SwiftUI returns nil over empty space (margins, gaps between
+        // controls). Keep those clicks: falling through to the app below would count as a
+        // click outside and close the island. `mouseDown` below ignores them.
+        return super.hitTest(point) ?? (isOpen() ? self : nil)
     }
 
     // Clicks inside the island that SwiftUI doesn't consume bubble up the responder chain

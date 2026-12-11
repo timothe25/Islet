@@ -34,17 +34,30 @@ if [ ! -f "$ROOT/Resources/AppIcon.icns" ]; then
 fi
 
 echo "▸ Assembling bundle…"
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
-cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
-cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-printf 'APPL????' > "$APP/Contents/PkgInfo"
+# Assembled and signed outside the project: when it sits in a synced folder (iCloud
+# Drive "Documents"), File Provider tags new folders with FinderInfo, which codesign
+# rejects as "detritus" and which can't be removed there.
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+STAGED="$STAGE/$APP_NAME.app"
+mkdir -p "$STAGED/Contents/MacOS" "$STAGED/Contents/Resources"
+cp "$BIN_DIR/$APP_NAME" "$STAGED/Contents/MacOS/$APP_NAME"
+cp "$ROOT/Resources/Info.plist" "$STAGED/Contents/Info.plist"
+cp "$ROOT/Resources/AppIcon.icns" "$STAGED/Contents/Resources/AppIcon.icns"
+printf 'APPL????' > "$STAGED/Contents/PkgInfo"
+xattr -cr "$STAGED"
 
 echo "▸ Signing (hardened runtime, identity: $SIGN_IDENTITY)…"
 SIGN_FLAGS=(--force --options runtime --entitlements "$ROOT/Resources/Islet.entitlements" --sign "$SIGN_IDENTITY")
 if [ "$SIGN_IDENTITY" != "-" ] && [ "$SIGN_IDENTITY" != "Islet Local Signing" ]; then SIGN_FLAGS+=(--timestamp); fi
-codesign "${SIGN_FLAGS[@]}" "$APP"
-codesign --verify --strict --verbose=1 "$APP"
+codesign "${SIGN_FLAGS[@]}" "$STAGED"
+codesign --verify --strict --verbose=1 "$STAGED"
+
+mkdir -p "$ROOT/build"
+rm -rf "$APP"
+ditto --norsrc --noextattr "$STAGED" "$APP"
+# The copy is checked without --strict: a synced folder may tag it with FinderInfo
+# again, which doesn't touch the signed contents (packaging strips it, see package.sh).
+codesign --verify "$APP"
 
 echo "✓ $APP"

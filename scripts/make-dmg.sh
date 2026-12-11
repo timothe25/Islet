@@ -32,7 +32,7 @@ STAGE="$WORK/stage"
 mkdir -p "$STAGE/.background" "$ROOT/dist"
 
 echo "▸ Preparing contents…"
-ditto "$APP" "$STAGE/$NAME.app"
+ditto --norsrc --noextattr "$APP" "$STAGE/$NAME.app"
 # Finder metadata (added when an app is opened) breaks strict signature checks, which
 # Gatekeeper may then report as a "damaged" app: strip it, then verify.
 xattr -cr "$STAGE/$NAME.app"

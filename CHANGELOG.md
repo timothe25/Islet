@@ -1,5 +1,17 @@
 # Historique des versions
 
+## 1.4.0
+
+- **Notes** (nouvel onglet) : notes et croquis rapides, enregistrés sur ce Mac uniquement. L'île s'étire en hauteur sur cet onglet pour laisser de la place.
+  - **Note rapide depuis n'importe quelle app** : ⌃⌥N ouvre l'île sur une note vierge, prête à écrire ; Échap (ou ⌃⌥N) la referme. Raccourci au choix dans Réglages › Général, sans aucune autorisation.
+  - **Texte** : la première ligne devient le titre, `- ` lance une liste à puces, `[] ` une liste de cases à cocher (clic sur le cercle pour cocher). Les listes continuent au Retour.
+  - **Croquis** : stylo dont l'épaisseur suit la vitesse du geste, surligneur, ligne, flèche, rectangle, ellipse (⇧ pour contraindre), gomme, 7 couleurs, 3 épaisseurs, annuler / rétablir. **Maintenez à la fin d'un trait** pour le redresser en ligne, rectangle ou ellipse.
+  - Copier ou glisser une note vers une autre app (le croquis devient une image PNG sur fond blanc). Une note supprimée se récupère quelques secondes avec « Annuler ».
+  - Rendu en Core Animation : rien n'est redessiné pendant un tracé à part le trait en cours ; enregistrement différé, hors du fil principal.
+- Menu de l'icône d'Islet : « Nouvelle note ».
+- **Étagère** : glisser des fichiers sur l'île fonctionne de nouveau (ouverture sur l'Étagère et dépôt), y compris depuis le Finder.
+- **Changement d'onglet** plus fluide : la page précédente s'efface aussitôt et la suivante glisse juste derrière, sans superposition ; la fenêtre ne se redimensionne plus pendant l'animation.
+
 ## 1.3.1
 
 - **Centre audio** : le pourcentage défile avec la même animation sur tous les curseurs (sortie, micro, sons système), plus seulement sur les applications.

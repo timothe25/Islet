@@ -18,9 +18,9 @@ Libre, open source, native et légère.
 
 ---
 
-Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la manière de la Dynamic Island de l'iPhone : la musique en cours, vos notifications (avec réponse directe), un minuteur, le calendrier, le volume, la batterie, vos AirPods et une étagère de fichiers. Tout est animé avec des ressorts fluides, et l'app consomme **environ 0 % de CPU au repos**.
+Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la manière de la Dynamic Island de l'iPhone : la musique en cours, vos notifications (avec réponse directe), des notes et croquis rapides, un minuteur, le calendrier, le volume, la batterie, vos AirPods et une étagère de fichiers. Tout est animé avec des ressorts fluides, et l'app consomme **environ 0 % de CPU au repos**.
 
-> *English summary: Islet is a free, open-source, native macOS app that turns the MacBook notch into a Dynamic Island: now playing, notifications with inline replies, timer, calendar, volume/battery/AirPods activities, a file shelf, and full theming (light/dark, Liquid Glass, accent colours). macOS 14+, Apple Silicon and Intel. The interface is in French.*
+> *English summary: Islet is a free, open-source, native macOS app that turns the MacBook notch into a Dynamic Island: now playing, notifications with inline replies, quick notes and sketches (global shortcut), timer, calendar, volume/battery/AirPods activities, a file shelf, and full theming (light/dark, Liquid Glass, accent colours). macOS 14+, Apple Silicon and Intel. The interface is in French.*
 
 ## Fonctionnalités
 
@@ -44,9 +44,15 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 | ![Onglet Notifications](docs/images/open-notifications.png) | ![Onglet Minuteur](docs/images/open-timer.png) |
 | Cartes Liquid Glass. **Répondez directement** (Messages, WhatsApp, Slack…), ouvrez ou retirez. | Préréglages de 1 à 25 min, +1 min, pause. |
 
+| Notes | Croquis |
+|---|---|
+| ![Onglet Notes : une note avec liste de cases à cocher](docs/images/open-notes-text.png) | ![Onglet Notes : un croquis](docs/images/open-notes.png) |
+| Le titre se met en forme tout seul, `- ` lance une liste à puces et `[] ` une liste de cases à cocher. | Stylo à encre vivante, surligneur, formes, gomme. **Maintenez à la fin d'un trait** pour le redresser en ligne, rectangle ou ellipse. |
+
 ![Onglet Capture](docs/images/open-capture.png)
 
 - **Accueil** : lecteur complet (pochette au format réel, barre de progression déplaçable, volume) et calendrier de la semaine avec les événements du jour.
+- **Notes** : prenez une note ou faites un schéma sans quitter ce que vous faites. **⌃⌥N, depuis n'importe quelle app**, ouvre l'île sur une note vierge, prête à écrire ; Échap la referme. L'île s'agrandit sur cet onglet pour laisser de la place. Les croquis : stylo dont l'épaisseur suit la vitesse du geste, surligneur, ligne, flèche, rectangle et ellipse (⇧ pour contraindre), gomme, 7 couleurs, 3 épaisseurs, annuler / rétablir (⌘Z, ⇧⌘Z). Copiez une note ou glissez-la dans une autre app : le texte tel quel, le croquis en image PNG sur fond blanc. Une note supprimée se récupère quelques secondes avec « Annuler ».
 - **Étagère** : glissez des fichiers sur l'encoche pour les garder sous la main, puis glissez-les ailleurs ou envoyez-les par AirDrop.
 - **Capture** : toutes les captures de macOS en un clic. Photo de l'écran, d'une fenêtre ou d'une zone ; vidéo de l'écran ou d'une zone. Délai (3, 5 ou 10 s, avec compte à rebours dans l'encoche), copie dans le presse-papiers, curseur, micro, clics. Pendant un enregistrement, l'encoche affiche un point rouge et la durée : un clic dessus l'arrête. La capture « tombe » ensuite dans l'encoche ; glissez sa vignette vers n'importe quelle app. Les fichiers vont dans le dossier choisi pour les captures de macOS (⇧⌘5 › Options).
 
@@ -111,6 +117,7 @@ Islet vérifie au lancement puis toutes les 6 heures. Réglages : **Réglages d'
 | Balayer vers le haut sur le haut de l'île | Ferme l'île |
 | Balayer à gauche / à droite sur l'encoche | Morceau suivant / précédent |
 | Glisser des fichiers sur l'encoche | Les range dans l'étagère |
+| **⌃⌥N** (depuis n'importe quelle app) | Ouvre une note rapide, prête à écrire. Échap ou ⌃⌥N la referme |
 
 Les réglages s'ouvrent avec la roue dentée de l'île ou depuis l'icône d'Islet dans la barre des menus.
 
@@ -124,7 +131,7 @@ Un clic sur l'icône d'Islet dans la barre des menus ouvre un panneau pour tout 
 - **Applications** : volume propre à Musique et à Spotify, avec coupure.
 - **Sons système** : volume des alertes.
 
-Un clic droit sur l'icône affiche le menu classique (ouvrir l'île, réglages, quitter).
+Un clic droit sur l'icône affiche le menu classique (ouvrir l'île, nouvelle note, réglages, quitter).
 
 ![Centre audio de la barre des menus](docs/images/menu-bar-panel.png)
 
@@ -140,7 +147,9 @@ Dans **Réglages → Apparence**, avec un aperçu en direct :
 - **Taille** de l'île ouverte : compacte, standard ou large.
 - **Animations** : douces, standard ou vives. « Réduire les animations » de macOS est respecté.
 - **Effets** : ombre portée, liseré lumineux.
-- **Onglets** visibles : Notifications, Minuteur, Étagère, Capture.
+- **Onglets** visibles : Notifications, Minuteur, Notes, Étagère, Capture.
+
+Le raccourci des notes rapides se choisit dans **Réglages → Général → Notes** (⌃⌥N, ⌥⌘N, ⌃⌥⌘N ou aucun).
 
 Les **activités** (musique, volume, batterie, appareil audio, rappels de calendrier, aperçu des notifications) s'activent une par une dans l'onglet **Activités**.
 
@@ -150,6 +159,7 @@ Les **activités** (musique, volume, batterie, appareil audio, rappels de calend
 
 - **Aucune télémétrie**, aucun compte, aucune donnée envoyée. Connexions réseau : les pochettes Spotify, et GitHub pour les mises à jour (désactivable).
 - **Notifications** gardées en mémoire uniquement (40 au plus), effacées à la fermeture d'Islet.
+- **Notes** enregistrées sur ce Mac uniquement (`~/Library/Application Support/Islet/Notes.json`, lisible par vous seul). Le raccourci global ne demande aucune autorisation : Islet ne voit aucune autre frappe.
 - **Code signé** avec le Hardened Runtime. Scripts AppleScript constants, sans injection possible.
 - **Mises à jour vérifiées** : empreinte SHA-256 et signature du projet contrôlées avant toute installation.
 
@@ -180,6 +190,10 @@ Outils de développement (builds debug) :
 ```bash
 swift run Islet --snapshot /tmp/shots       # chaque état de l'île en PNG
 swift run Islet --readme-shots docs/images  # les captures de ce README
+# Onglet Notes dans la vraie app (frappe, cases, tracés, gomme, persistance),
+# sans toucher à vos notes, depuis un terminal autorisé à enregistrer l'écran :
+CONFIG=debug ./scripts/build.sh
+build/Islet.app/Contents/MacOS/Islet --notes-selftest /tmp/notes-test
 ```
 
 ### Architecture
@@ -189,12 +203,14 @@ Sources/Islet/
 ├── App/        Point d'entrée, préférences, thème, NotchViewModel (états, tailles, chorégraphie)
 ├── Window/     Panneau non activant, placement sur l'encoche, gestes, SkyLight (écran verrouillé)
 ├── Services/   Lecture, volume (CoreAudio), batterie (IOKit), calendrier (EventKit),
-│               notifications (Accessibilité), minuteur, verrouillage, étagère
+│               notifications (Accessibilité), minuteur, verrouillage, étagère,
+│               notes (fichier local), raccourci global (Carbon)
 └── Views/      Forme de l'île, vues fermée et ouverte, lecteur, calendrier, notifications,
-                minuteur, étagère, modèles 3D (SceneKit), réglages
+                minuteur, notes (TextKit, canevas Core Animation), étagère,
+                modèles 3D (SceneKit), réglages
 ```
 
-**Sobriété** : tout fonctionne par événements (notifications distribuées, listeners CoreAudio, IOKit, EventKit, observateur d'Accessibilité, zone de suivi de la souris). L'égaliseur tourne en Core Animation, la barre de progression n'est rafraîchie que quand l'île est ouverte, et la fenêtre épouse la taille de l'île.
+**Sobriété** : tout fonctionne par événements (notifications distribuées, listeners CoreAudio, IOKit, EventKit, observateur d'Accessibilité, zone de suivi de la souris). L'égaliseur tourne en Core Animation, chaque trait d'un croquis est une couche Core Animation (pendant un tracé, seul le trait en cours est recalculé, SwiftUI n'intervient pas), les notes s'écrivent sur disque un instant après la dernière modification, hors du fil principal, la barre de progression n'est rafraîchie que quand l'île est ouverte, et la fenêtre épouse la taille de l'île.
 
 ## Dépannage
 

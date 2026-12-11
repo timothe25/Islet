@@ -16,19 +16,22 @@ struct ExpandedView: View {
                 switch vm.tab {
                 case .home:
                     HomeView(vm: vm)
-                        .transition(.islandSlide(.leading))
+                        .transition(Self.page(.islandSlide(.leading)))
                 case .notifications:
                     NotificationsView(vm: vm, notifications: vm.notifications)
-                        .transition(.islandSlide(.trailing))
+                        .transition(Self.page(.islandSlide(.trailing)))
                 case .timer:
                     TimerView(timer: vm.timer)
-                        .transition(.islandContent(anchor: .center))
+                        .transition(Self.page(.islandContent(anchor: .center)))
+                case .notes:
+                    NotesView(vm: vm, store: vm.notes)
+                        .transition(Self.page(.islandSlide(.trailing)))
                 case .shelf:
                     ShelfView(shelf: vm.shelf, isTargeted: vm.isDropTargeted)
-                        .transition(.islandSlide(.trailing))
+                        .transition(Self.page(.islandSlide(.trailing)))
                 case .capture:
                     CaptureView(vm: vm, capture: vm.capture, shelf: vm.shelf)
-                        .transition(.islandSlide(.trailing))
+                        .transition(Self.page(.islandSlide(.trailing)))
                 }
             }
             .padding(.top, 10)
@@ -37,7 +40,16 @@ struct ExpandedView: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
         // Fixed size: the island's frame animates around it and reveals it, without re-layout.
-        .frame(width: width, height: notch.height + NotchViewModel.openContentHeight, alignment: .top)
+        .frame(width: width, height: notch.height + vm.openContentHeight, alignment: .top)
+    }
+}
+
+extension ExpandedView {
+    /// Tab change: the old page fades out at once, the new one slides in just behind it,
+    /// so the two never pile up while the island resizes (e.g. stretching to Notes).
+    static func page(_ insertion: AnyTransition) -> AnyTransition {
+        .asymmetric(insertion: insertion.animation(.spring(response: 0.38, dampingFraction: 0.86).delay(0.06)),
+                    removal: .opacity.animation(.easeOut(duration: 0.1)))
     }
 }
 
@@ -60,6 +72,7 @@ private struct HeaderView: View {
             ViewThatFits(in: .horizontal) {
                 tabs(showTitle: true)
                 tabs(showTitle: false)
+                tabs(showTitle: false, tight: true)
             }
             .frame(maxWidth: tabBudget, alignment: .leading)
             Spacer(minLength: notch + 20)
@@ -83,9 +96,10 @@ private struct HeaderView: View {
         .padding(.top, 2)
     }
 
-    private func tabs(showTitle: Bool) -> some View {
+    private func tabs(showTitle: Bool, tight: Bool = false) -> some View {
         TabSwitcher(tab: $vm.tab, tabs: vm.visibleTabs, shelfCount: shelf.items.count, timerActive: timer.isActive,
-                    unread: notifications.unreadCount, recording: capture.isRecording, showTitle: showTitle)
+                    unread: notifications.unreadCount, recording: capture.isRecording, showTitle: showTitle,
+                    itemPadding: tight ? 6 : 8)
             .fixedSize()
     }
 }
@@ -98,6 +112,7 @@ private struct TabSwitcher: View {
     var unread: Int
     var recording: Bool
     var showTitle: Bool
+    var itemPadding: CGFloat = 8
     @Environment(\.colorScheme) private var scheme
     @Environment(\.islandTheme) private var theme
     @Namespace private var selection
@@ -107,7 +122,9 @@ private struct TabSwitcher: View {
             ForEach(tabs) { item in
                 let selected = tab == item
                 Button {
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) { tab = item }
+                    // The island stretches to and from the taller Notes page on the opening spring.
+                    let stretches = item == .notes || tab == .notes
+                    withAnimation(stretches ? .islandOpen : .spring(response: 0.36, dampingFraction: 0.84)) { tab = item }
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: item.symbol)
@@ -148,7 +165,7 @@ private struct TabSwitcher: View {
                                 .transition(.scale.combined(with: .opacity))
                         }
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, itemPadding)
                     .frame(height: 22)
                     .foregroundStyle(selected ? AnyShapeStyle(scheme == .dark ? Color.black : .white) : AnyShapeStyle(.primary.opacity(0.7)))
                     .background {

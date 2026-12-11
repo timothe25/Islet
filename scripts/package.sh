@@ -16,14 +16,14 @@ VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resourc
 mkdir -p dist
 ZIP="dist/Islet-$VERSION.zip"
 rm -f "$ZIP"
-ditto -c -k --keepParent build/Islet.app "$ZIP"
+ditto -c -k --norsrc --noextattr --keepParent build/Islet.app "$ZIP"
 
 if [ -n "${NOTARY_PROFILE:-}" ]; then
     echo "▸ Notarizing…"
     xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
     xcrun stapler staple build/Islet.app
     rm -f "$ZIP"
-    ditto -c -k --keepParent build/Islet.app "$ZIP"
+    ditto -c -k --norsrc --noextattr --keepParent build/Islet.app "$ZIP"
 fi
 
 # Checksum file names the zip without its folder, so `shasum -c` works next to the download.

@@ -61,6 +61,7 @@ private struct GeneralPane: View {
     @AppStorage(Preferences.Key.swipeGestures) private var swipeGestures = true
     @AppStorage(Preferences.Key.showOnScreensWithoutNotch) private var showWithoutNotch = true
     @AppStorage(Preferences.Key.showOnLockScreen) private var showOnLockScreen = true
+    @AppStorage(Preferences.Key.quickNoteShortcut) private var quickNoteShortcut = QuickNoteShortcut.controlOptionN
 
     @AppStorage(Preferences.Key.autoCheckUpdates) private var autoCheckUpdates = true
     @EnvironmentObject private var updater: UpdateService
@@ -131,6 +132,17 @@ private struct GeneralPane: View {
             }
 
             Section {
+                Picker("Raccourci « Nouvelle note »", selection: $quickNoteShortcut) {
+                    ForEach(QuickNoteShortcut.allCases) { Text($0.title).tag($0) }
+                }
+                Button("Afficher les notes dans le Finder") { revealNotes() }
+            } header: {
+                Text("Notes")
+            } footer: {
+                Text("Le raccourci ouvre l'île sur une note vierge depuis n'importe quelle app, prête à écrire ; Échap la referme. Il ne demande aucune autorisation : Islet ne voit aucune autre frappe. Les notes et croquis sont enregistrés sur ce Mac uniquement, dans un fichier lisible par vous seul.")
+            }
+
+            Section {
                 Toggle("Afficher sur les Mac sans encoche", isOn: $showWithoutNotch)
                 Toggle("Afficher sur l'écran verrouillé", isOn: $showOnLockScreen)
             } header: {
@@ -150,6 +162,18 @@ private struct GeneralPane: View {
         case .downloading(_, let progress): "Téléchargement… \(Int(progress * 100)) %"
         case .installing: "Installation…"
         case .failed(let message): message
+        }
+    }
+
+    private func revealNotes() {
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
+        let folder = support.appendingPathComponent("Islet", isDirectory: true)
+        let file = folder.appendingPathComponent("Notes.json")
+        if FileManager.default.fileExists(atPath: file.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+        } else {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(folder)
         }
     }
 
@@ -182,6 +206,7 @@ private struct AppearancePane: View {
     @AppStorage(Preferences.Key.showTimerTab) private var showTimerTab = true
     @AppStorage(Preferences.Key.showShelfTab) private var showShelfTab = true
     @AppStorage(Preferences.Key.showCaptureTab) private var showCaptureTab = true
+    @AppStorage(Preferences.Key.showNotesTab) private var showNotesTab = true
     @Environment(\.colorScheme) private var systemScheme
 
     private var glassAvailable: Bool {
@@ -257,6 +282,7 @@ private struct AppearancePane: View {
             Section {
                 Toggle("Notifications", isOn: $showNotificationsTab)
                 Toggle("Minuteur", isOn: $showTimerTab)
+                Toggle("Notes", isOn: $showNotesTab)
                 Toggle("Étagère", isOn: $showShelfTab)
                 Toggle("Capture d'écran", isOn: $showCaptureTab)
             } header: {
@@ -284,6 +310,7 @@ private struct AppearancePane: View {
             showTimerTab = true
             showShelfTab = true
             showCaptureTab = true
+            showNotesTab = true
         }
     }
 }
@@ -511,6 +538,7 @@ private struct PrivacyPane: View {
                 Label("Aucune donnée collectée, aucune télémétrie.", systemImage: "hand.raised.fill")
                 Label("Seule connexion réseau : les pochettes Spotify (i.scdn.co).", systemImage: "network")
                 Label("Notifications traitées en mémoire, jamais enregistrées.", systemImage: "memorychip")
+                Label("Notes et croquis enregistrés sur ce Mac uniquement.", systemImage: "note.text")
                 Label("Code signé, Hardened Runtime, open source.", systemImage: "lock.shield.fill")
             }
             Section("Autorisations macOS") {

@@ -66,6 +66,13 @@ enum ReadmeShots {
             ("closed-captured", .closed, .captured(id: shot.id), .home, dark),
             ("open-capture", .open, .media, .capture, dark),
         ]
+        vm.notes.debugInject(NotesDemo.notes())
+        for (name, kind) in [("open-notes", Note.Kind.sketch), ("open-notes-text", .text)] {
+            vm.themeStore.debugSet(dark)
+            if let note = vm.notes.notes.first(where: { $0.kind == kind }) { vm.notes.select(note.id) }
+            vm.debugForce(status: .open, compact: .media, tab: .notes)
+            save(desktop(NotchRootView(vm: vm), width: 860, height: 370), name, in: directory)
+        }
         for (name, status, compact, tab, theme) in scenes {
             vm.themeStore.debugSet(theme)
             vm.debugForce(status: status, compact: compact, tab: tab)

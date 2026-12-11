@@ -19,7 +19,9 @@ Islet tourne en permanence sur des Mac personnels. Sa conception suit un princip
 | **Étagère** | Garde seulement des références en mémoire. Aucun fichier n'est copié, envoyé ou conservé après fermeture. |
 | **Apps installées** | Pour savoir de quelle app vient une notification, Islet lit le nom et l'identifiant des apps des dossiers Applications standards (fichiers `Info.plist`). Rien d'autre n'est lu. |
 | **Données** | Aucune télémétrie, aucun analytics, aucun compte. Les réglages sont dans `~/Library/Preferences/io.github.islet.Islet.plist`. |
-| **Focus clavier** | La fenêtre de l'île ne prend le clavier que pendant que vous tapez une réponse, et le rend aussitôt à votre app. |
+| **Notes** | Enregistrées uniquement sur ce Mac, dans `~/Library/Application Support/Islet/Notes.json` (dossier en `700`, fichier en `600` : lisibles par vous seul). Jamais envoyées. Un fichier illisible n'est jamais écrasé : il est mis de côté (`Notes-<date>.bak.json`). Les croquis glissés vers une autre app passent par un PNG temporaire dans le dossier temporaire de votre session. |
+| **Raccourci global** | La note rapide (⌃⌥N par défaut) utilise l'API « hot key » de Carbon : macOS ne transmet à Islet que cette combinaison. Aucune autorisation Accessibilité ou Surveillance des entrées n'est nécessaire, aucune autre frappe n'est vue. |
+| **Focus clavier** | La fenêtre de l'île ne prend le clavier que pendant que vous tapez une réponse ou une note (ou dessinez, pour ⌘Z), et le rend à votre app dès que l'île se ferme. |
 | **Permissions non demandées** | Ni Enregistrement de l'écran, ni Surveillance des entrées, ni micro/caméra, ni Accès complet au disque. |
 
 ## API privée utilisée

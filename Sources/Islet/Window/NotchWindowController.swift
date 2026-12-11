@@ -43,6 +43,11 @@ final class NotchWindowController {
         container.islandRect = { [weak self] in self?.islandRectInContainer() ?? .zero }
         container.onPointerUpdate = { [weak self] in self?.evaluatePointer() }
         container.isOpen = { [weak self] in self?.viewModel.status == .open }
+        container.onDragTargeted = { [weak self] targeted in self?.viewModel.setDropTargeted(targeted) }
+        container.onDrop = { [weak self] urls in
+            Self.log.notice("Drop: \(urls.count, privacy: .public) file(s)")
+            return self?.viewModel.handleDrop(urls) ?? false
+        }
         container.onClickOutsideIsland = { [weak self] in
             Self.log.notice("Close: click outside the island")
             self?.viewModel.close()
@@ -119,6 +124,13 @@ final class NotchWindowController {
     }
 
     private func handleOutsideMouse(_ type: NSEvent.EventType, at location: NSPoint) {
+        // Never a click "outside" if it landed on the island itself (it went through it).
+        if type == .leftMouseDown || type == .rightMouseDown, viewModel.status == .open,
+           let island = islandRectOnScreen(), island.contains(location) {
+            Self.log.notice("Ignored: a click inside the island reached another app")
+            outsidePressLocation = nil
+            return
+        }
         switch type {
         case .leftMouseDown:
             outsidePressLocation = viewModel.status == .open ? location : nil
@@ -173,7 +185,8 @@ final class NotchWindowController {
     private func targetWindowSize() -> CGSize {
         // While hovering, the window already has its open size: clicking to open then
         // needs no resize (which used to cost the first frames of the animation).
-        let island = viewModel.status == .peeking ? viewModel.openFrameSize : viewModel.islandFrameSize
+        // Open: the room of the tallest page, whatever the tab (see `openFrameSize`).
+        let island = viewModel.status == .closed ? viewModel.islandFrameSize : viewModel.openFrameSize
         // Extra room so the open island's shadow is not clipped by the window bounds.
         var margin = viewModel.status != .closed ? CGSize(width: 44, height: 56) : CGSize(width: 14, height: 14)
         // Locked: keep plenty of room around the island, in case a resize reaches the lock

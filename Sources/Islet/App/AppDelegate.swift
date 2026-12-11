@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import Combine
 import SwiftUI
 
@@ -12,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: MenuBarPanelController!
     private let audioDevices = AudioDeviceStore()
     private let appVolumes = AppVolumeService()
+    private let hotKeys = HotKeyService()
+    private var quickNoteItem: NSMenuItem?
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -22,8 +25,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notchController = NotchWindowController(viewModel: viewModel)
 
         setupStatusItem()
+        setupQuickNoteShortcut()
 
         #if DEBUG
+        // Developer check of the Notes tab without clicking: `Islet --open-notes`.
+        if let index = CommandLine.arguments.firstIndex(of: "--notes-selftest"), index + 1 < CommandLine.arguments.count {
+            NotesSelfTest.run(vm: viewModel, output: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
+        if CommandLine.arguments.contains("--open-notes") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.viewModel.open(tab: .notes) }
+        }
         // Developer check of the whole update path (download, checksum, signature, replace,
         // relaunch) without clicking: `Islet --update-test`.
         if CommandLine.arguments.contains("--update-test") {
@@ -36,6 +47,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        viewModel?.notes.flush()
+    }
+
+    // MARK: - Quick note
+
+    private func setupQuickNoteShortcut() {
+        applyQuickNoteShortcut()
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .map { _ in QuickNoteShortcut.current }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyQuickNoteShortcut() }
+            .store(in: &cancellables)
+    }
+
+    private func applyQuickNoteShortcut() {
+        let shortcut = QuickNoteShortcut.current
+        hotKeys.register(shortcut) { [weak self] in self?.viewModel.quickNote() }
+        Logger(subsystem: "io.github.islet.Islet", category: "notes")
+            .notice("Quick note shortcut: \(shortcut.rawValue, privacy: .public) → \(self.hotKeys.registered.rawValue, privacy: .public)")
+        quickNoteItem?.keyEquivalent = hotKeys.registered == .off ? "" : "n"
+        quickNoteItem?.keyEquivalentModifierMask = hotKeys.registered.menuModifiers
+    }
 
     // MARK: - Menu bar item
 
@@ -51,6 +87,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menu = NSMenu()
         menu.addItem(makeItem("Ouvrir l'île", #selector(openIsland), key: ""))
+        let quickNote = makeItem("Nouvelle note", #selector(newQuickNote), key: "")
+        menu.addItem(quickNote)
+        quickNoteItem = quickNote
         menu.addItem(makeItem("Réglages…", #selector(showSettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(makeItem("Quitter Islet", #selector(quit), key: "q"))
@@ -135,6 +174,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openIsland() {
         viewModel.open()
+    }
+
+    @objc private func newQuickNote() {
+        viewModel.quickNote()
     }
 
     @objc func showSettings() {
