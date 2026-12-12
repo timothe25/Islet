@@ -61,6 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.terminate(nil)
             }
         }
+        if let index = CommandLine.arguments.firstIndex(of: "--banner-test"), index + 1 < CommandLine.arguments.count {
+            NotificationService.debugBannerTest(output: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
         if CommandLine.arguments.contains("--open-notes") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.viewModel.open(tab: .notes) }
         }
@@ -79,6 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         viewModel?.notes.flush()
+        viewModel?.claude.shutdown()
+        viewModel?.notifications.restoreHiddenWindow()
     }
 
     // MARK: - Quick note

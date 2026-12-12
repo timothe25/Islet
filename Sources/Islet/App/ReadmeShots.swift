@@ -66,6 +66,10 @@ enum ReadmeShots {
             ("closed-captured", .closed, .captured(id: shot.id), .home, dark),
             ("open-capture", .open, .media, .capture, dark),
             ("closed-file-drag", .closed, .fileDrag, .home, dark),
+            ("closed-claude", .closed, .claudeCard(ClaudeCard(id: "readme", source: .desktop(nil), kind: .finished,
+                                                              title: "Refonte de la page d'accueil",
+                                                              detail: "La grille remplace le carrousel, et les tests passent.",
+                                                              project: "site-vitrine", queued: 1)), .home, dark),
         ]
         vm.notes.debugInject(NotesDemo.notes())
         for (name, kind) in [("open-notes", Note.Kind.sketch), ("open-notes-text", .text)] {
@@ -81,6 +85,10 @@ enum ReadmeShots {
         vm.themeStore.debugSet(dark)
         vm.debugForce(status: .open, compact: .media, tab: .claude)
         save(desktop(NotchRootView(vm: vm), width: 860, height: 370), "open-claude", in: directory)
+        vm.claude.debugInjectAgent(permission: true)
+        vm.debugForce(status: .open, compact: .media, tab: .claude)
+        save(desktop(NotchRootView(vm: vm), width: 860, height: 370), "open-claude-agent", in: directory)
+        vm.claude.debugInject([])
 
         for (name, status, compact, tab, theme) in scenes {
             vm.themeStore.debugSet(theme)

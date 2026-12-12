@@ -39,6 +39,13 @@ enum Preferences {
         // Claude
         static let claudeModel = "claudeModel"
         static let claudeEffort = "claudeEffort"
+        static let claudeAutonomy = "claudeAutonomy"
+        /// Claude's working folder (a path).
+        static let claudeFolder = "claudeFolder"
+        /// Claude Desktop: tasks that finish show in the island.
+        static let claudeDesktopAlerts = "claudeDesktopAlerts"
+        /// Claude Desktop: its own banners are dismissed as soon as they appear.
+        static let claudeReplaceBanners = "claudeReplaceBanners"
 
         // Notes
         static let quickNoteShortcut = "quickNoteShortcut"
@@ -82,6 +89,9 @@ enum Preferences {
             Key.showClaudeTab: true,
             Key.claudeModel: ClaudeService.Model.opus.rawValue,
             Key.claudeEffort: ClaudeService.Effort.low.rawValue,
+            Key.claudeAutonomy: ClaudeService.Autonomy.ask.rawValue,
+            Key.claudeDesktopAlerts: true,
+            Key.claudeReplaceBanners: true,
             Key.quickNoteShortcut: QuickNoteShortcut.controlOptionN.rawValue,
             Key.captureDelay: 0,
             Key.captureToClipboard: false,

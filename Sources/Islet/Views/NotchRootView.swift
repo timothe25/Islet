@@ -209,6 +209,11 @@ struct CompactView: View {
                     .padding(.top, height - 6)
                     .frame(width: vm.notch.size.width + side * 2)
             }
+            if case .claudeCard(let card) = vm.compact {
+                ClaudeCardView(card: card, hovering: vm.status == .peeking)
+                    .padding(.top, height - 2)
+                    .frame(width: vm.notch.size.width + side * 2)
+            }
             if case .captured(let id) = vm.compact, let shot = capture.recents.first(where: { $0.id == id }) {
                 CaptureLandedCard(capture: shot, directory: ScreenCaptureService.saveDirectoryName)
                     .padding(.top, height - 2)
@@ -232,9 +237,15 @@ struct CompactView: View {
         // After the padlock: wait until it has been drawn into the camera, so the two
         // never overlap.
         let delay = vm.previousCompact.kind == "lock" ? 0.16 : 0.08
-        let insertion = AnyTransition.islandContent(anchor: .center).animation(.smooth(duration: 0.3).delay(delay))
+        var insertion = AnyTransition.islandContent(anchor: .center).animation(.smooth(duration: 0.3).delay(delay))
+        if case .claudeCard = vm.compact {
+            // The card stages its own entrance (mark, then title, then text): the whole only
+            // fades in from the camera, with no blur on top of theirs.
+            insertion = AnyTransition.opacity.combined(with: .scale(scale: 0.97, anchor: .top))
+                .animation(.smooth(duration: 0.26).delay(0.05))
+        }
         switch vm.compact {
-        case .lock, .captured:
+        case .lock, .captured, .claudeCard:
             return .asymmetric(insertion: insertion,
                                removal: .islandAbsorb.animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.46)))
         default:
@@ -319,6 +330,12 @@ struct CompactView: View {
                 .padding(.leading, 12)
         case .captured:
             EmptyView()
+        case .claudeCard(let card):
+            ClaudeCardMark(kind: card.kind)
+                .padding(.leading, 12)
+        case .claudeWorking:
+            ClaudeMark(thinking: true, size: 12)
+                .padding(.leading, 11)
         case .fileDrag:
             Image(systemName: "tray.and.arrow.down.fill")
                 .font(.system(size: 13, weight: .semibold))
@@ -401,6 +418,12 @@ struct CompactView: View {
                 .padding(.trailing, 12)
         case .captured:
             EmptyView()
+        case .claudeCard(let card):
+            ClaudeCardStatus(kind: card.kind, queued: card.queued)
+                .padding(.trailing, 12)
+        case .claudeWorking:
+            ThinkingDots(color: .white, size: 4)
+                .padding(.trailing, 12)
         case .fileDrag:
             Text("Déposer")
                 .font(.system(size: 11, weight: .semibold))

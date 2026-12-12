@@ -24,13 +24,15 @@ final class NotificationService: ObservableObject {
         /// The banner is still on screen (its actions can be performed).
         var isLive: Bool
         var canReply: Bool
+        /// Opens the exact conversation (Claude Desktop), when known.
+        var route: URL?
 
         fileprivate var key: String { "\(bundleID ?? appName)|\(title)|\(subtitle)|\(body)" }
 
         static func == (a: Item, b: Item) -> Bool {
             a.id == b.id && a.isLive == b.isLive && a.canReply == b.canReply && a.date == b.date
                 && a.title == b.title && a.subtitle == b.subtitle && a.body == b.body
-                && a.bundleID == b.bundleID && a.appName == b.appName
+                && a.bundleID == b.bundleID && a.appName == b.appName && a.route == b.route
         }
     }
 
@@ -42,6 +44,10 @@ final class NotificationService: ObservableObject {
 
     /// A new notification arrived (not one found in bulk when Notification Center opens).
     var onNew: ((Item) -> Void)?
+    /// Claude Desktop's banners are handed to this watcher instead of `onNew`.
+    var claudeDesktop: ClaudeDesktopWatcher?
+    /// A Claude Desktop task to show in the island.
+    var onClaudeDesktop: ((ClaudeDesktopWatcher.Event) -> Void)?
 
     private static let notificationCenterID = "com.apple.notificationcenterui"
     private static let maxItems = 40
@@ -57,6 +63,12 @@ final class NotificationService: ObservableObject {
     private var trustObserver: NSObjectProtocol?
     private var launchObserver: NSObjectProtocol?
     private var iconCache: [String: NSImage] = [:]
+    /// Notification Center's banner window, moved off screen to hide a Claude banner, and
+    /// where it was (put back once the banner is gone).
+    private var hiddenWindow: (window: AXUIElement, origin: CGPoint)?
+    private var restoreTask: Task<Void, Never>?
+    /// Banners hidden that way, still on their way out.
+    private var suppressed: [AXUIElement] = []
 
     // MARK: - Lifecycle
 
@@ -100,6 +112,16 @@ final class NotificationService: ObservableObject {
 
     func markAllRead() { unreadCount = 0 }
 
+    /// A notification seen by other means than a banner (Claude Desktop's session records).
+    func addExternal(bundleID: String, appName: String, title: String, subtitle: String, body: String, route: URL?) {
+        guard enabled else { return }
+        let item = Item(bundleID: bundleID, appName: appName, title: title, subtitle: subtitle, body: body,
+                        date: Date(), isLive: false, canReply: false, route: route)
+        items.insert(item, at: 0)
+        if items.count > Self.maxItems { items.removeLast(items.count - Self.maxItems) }
+        unreadCount += 1
+    }
+
     func remove(_ item: Item) {
         items.removeAll { $0.id == item.id }
         banners[item.id] = nil
@@ -122,6 +144,10 @@ final class NotificationService: ObservableObject {
 
     /// Opens the notification: clicks the banner if still on screen, else opens the app.
     func open(_ item: Item) {
+        if item.bundleID == ClaudeDesktopWatcher.bundleID, !item.isLive || banners[item.id] == nil {
+            ClaudeDesktopWatcher.open(route: item.route)
+            return
+        }
         // Clicking the live banner opens the exact conversation / document.
         var pressed = false
         if item.isLive, let banner = banners[item.id] {
@@ -325,7 +351,17 @@ final class NotificationService: ObservableObject {
         scan()
     }
 
+    /// Puts Notification Center's window back if a hidden banner was still on its way out
+    /// (Islet quitting, notifications turned off).
+    func restoreHiddenWindow() {
+        restoreTask?.cancel()
+        if let hidden = hiddenWindow { Self.setPosition(hidden.window, hidden.origin) }
+        hiddenWindow = nil
+        suppressed.removeAll()
+    }
+
     private func detach() {
+        restoreHiddenWindow()
         if let observer {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
         }
@@ -339,7 +375,7 @@ final class NotificationService: ObservableObject {
         guard !scanScheduled else { return }
         scanScheduled = true
         // Coalesce bursts of AX events (a banner posts several while it animates in).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { [weak self] in
             MainActor.assumeIsolated {
                 self?.scanScheduled = false
                 self?.scan()
@@ -369,7 +405,12 @@ final class NotificationService: ObservableObject {
                       let known = banners[item.id] else { return false }
                 return CFEqual(known, element)
             }
-            let byContent = items.firstIndex { !matched.contains($0.id) && $0.key == candidate.key }
+            // Same text as an earlier notification: only the same banner if that one is still
+            // on screen (or just left it). Apps repeat identical texts ("Claude finished a
+            // task"): an old one must not swallow a new arrival.
+            let byContent = items.firstIndex {
+                !matched.contains($0.id) && $0.key == candidate.key && ($0.isLive || Date().timeIntervalSince($0.date) < 4)
+            }
             if let index = byElement ?? byContent {
                 var updated = items[index]
                 updated.title = candidate.title
@@ -395,17 +436,47 @@ final class NotificationService: ObservableObject {
         for item in fresh {
             log.notice("New notification: app=\(item.bundleID ?? "?", privacy: .public) reply=\(item.canReply, privacy: .public)")
         }
+        sweepClaudeBanners(found, fresh: Set(fresh.map(\.id)))
         guard !fresh.isEmpty else { return }
+
+        // Many at once = the user opened Notification Center (history), not new arrivals.
+        let arrivals = fresh.count <= 2
+        var announced: [Item] = []
+        for index in fresh.indices {
+            guard fresh[index].bundleID == ClaudeDesktopWatcher.bundleID, let watcher = claudeDesktop else {
+                announced.append(fresh[index])
+                continue
+            }
+            let item = fresh[index]
+            guard arrivals else { continue }
+            // Its link and last words are read in the background, then the island shows it.
+            Task { @MainActor [weak self] in
+                let handled = await watcher.handleBanner(title: item.title, subtitle: item.subtitle, body: item.body)
+                if let index = self?.items.firstIndex(where: { $0.id == item.id }) { self?.items[index].route = handled.route }
+                if let event = handled.event { self?.onClaudeDesktop?(event) }
+            }
+            if Preferences.bool(Preferences.Key.claudeReplaceBanners), let element = banners[item.id] {
+                // The island shows it instead: take the system banner off the screen.
+                let dismissed = suppress(element)
+                log.notice("Claude banner dismissed: \(dismissed, privacy: .public)")
+                if dismissed {
+                    fresh[index].isLive = false
+                    banners[item.id] = nil
+                } else {
+                    // Still sliding in: its actions may not be there yet.
+                    retryDismiss(element, id: item.id)
+                }
+            }
+        }
 
         items.insert(contentsOf: fresh, at: 0)
         if items.count > Self.maxItems {
             for dropped in items[Self.maxItems...] { banners[dropped.id] = nil }
             items.removeLast(items.count - Self.maxItems)
         }
-        // Many at once = the user opened Notification Center (history), not new arrivals.
-        if fresh.count <= 2 {
+        if arrivals {
             unreadCount += fresh.count
-            fresh.reversed().forEach { onNew?($0) }
+            announced.reversed().forEach { onNew?($0) }
         }
     }
 
@@ -482,6 +553,126 @@ final class NotificationService: ObservableObject {
         return lower.range(of: #"^\d{1,2}([:h]\d{2})?\s?(min|h|s|am|pm)?$"#, options: .regularExpression) != nil
     }
 
+    /// Every Claude Desktop banner on screen goes, not only new ones: Claude re-posts the
+    /// same notification to alert again, and the copy looks like one already handled.
+    private func sweepClaudeBanners(_ found: [(Item, AXUIElement)], fresh: Set<UUID>) {
+        guard claudeDesktop != nil, Preferences.bool(Preferences.Key.claudeReplaceBanners) else { return }
+        for (candidate, element) in found where candidate.bundleID == ClaudeDesktopWatcher.bundleID {
+            // New ones are handled (and dismissed) with their announcement.
+            guard let id = banners.first(where: { CFEqual($0.value, element) })?.key, !fresh.contains(id) else { continue }
+            let dismissed = suppress(element)
+            log.notice("Repeated Claude banner dismissed: \(dismissed, privacy: .public)")
+            if dismissed, let index = items.firstIndex(where: { $0.id == id }) {
+                items[index].isLive = false
+                banners[id] = nil
+            }
+        }
+    }
+
+    /// Hides a banner at once and closes it. Closing alone leaves it on screen for most of
+    /// a second (macOS finishes sliding it in first): its window is moved off screen right
+    /// away, then put back where it was once the banner has gone, for the next ones.
+    func suppress(_ banner: AXUIElement) -> Bool {
+        var window: AXUIElement? = banner
+        while let current = window, Self.string(current, kAXRoleAttribute) != kAXWindowRole {
+            window = Self.element(current, kAXParentAttribute)
+        }
+        if let window {
+            if hiddenWindow == nil || !CFEqual(hiddenWindow!.window, window), let origin = Self.position(of: window) {
+                if let previous = hiddenWindow { Self.setPosition(previous.window, previous.origin) }
+                hiddenWindow = (window, origin)
+            }
+            Self.setPosition(window, CGPoint(x: -20_000, y: -20_000))
+            suppressed.append(banner)
+            scheduleRestore()
+        }
+        return Self.dismiss(banner)
+    }
+
+    private func scheduleRestore() {
+        restoreTask?.cancel()
+        restoreTask = Task { @MainActor [weak self] in
+            // Until no Claude banner is left in the window (at most ~3 s).
+            for _ in 0..<15 {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard let self, !Task.isCancelled, let hidden = self.hiddenWindow else { return }
+                _ = hidden
+                // A banner that left has no role any more.
+                self.suppressed.removeAll { Self.string($0, kAXRoleAttribute) == nil }
+                if self.suppressed.isEmpty { break }
+            }
+            guard let self, !Task.isCancelled, let hidden = self.hiddenWindow else { return }
+            // A little later: the close animation runs off screen too.
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            Self.setPosition(hidden.window, hidden.origin)
+            self.hiddenWindow = nil
+            self.suppressed.removeAll()
+        }
+    }
+
+    private static func position(of element: AXUIElement) -> CGPoint? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var point = CGPoint.zero
+        return AXValueGetValue(value as! AXValue, .cgPoint, &point) ? point : nil
+    }
+
+    private static func setPosition(_ element: AXUIElement, _ point: CGPoint) {
+        var point = point
+        guard let value = AXValueCreate(.cgPoint, &point) else { return }
+        AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)
+    }
+
+    private func retryDismiss(_ element: AXUIElement, id: UUID) {
+        Task { @MainActor [weak self] in
+            for delay in [120, 250, 450, 800] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                if Self.dismiss(element) {
+                    self?.log.notice("Claude banner dismissed on retry")
+                    if let self, let index = self.items.firstIndex(where: { $0.id == id }) {
+                        self.items[index].isLive = false
+                        self.banners[id] = nil
+                    }
+                    return
+                }
+            }
+        }
+    }
+
+    /// Closes a banner through its own "Close" action (the banner itself, or one of its
+    /// children, carries it).
+    static func dismiss(_ banner: AXUIElement) -> Bool {
+        func closeAction(_ element: AXUIElement) -> String? {
+            actions(of: element).first { name in
+                let lower = name.lowercased()
+                return ["close", "fermer", "schließen", "cerrar", "chiudi", "fechar", "sluiten"].contains(where: lower.contains)
+                    && !lower.contains("all") && !lower.contains("tout")
+            }
+        }
+        if let action = closeAction(banner) {
+            Logger(subsystem: "io.github.islet.Islet", category: "notifications")
+                .notice("Dismissing banner with \(action.replacingOccurrences(of: "\n", with: " | "), privacy: .public); all: \(actions(of: banner), privacy: .public)")
+            return AXUIElementPerformAction(banner, action as CFString) == .success
+        }
+        var target: (AXUIElement, String)?
+        _ = firstDescendant(of: banner, maxDepth: 4) { element in
+            if let action = closeAction(element) { target = (element, action); return true }
+            guard string(element, kAXRoleAttribute) == kAXButtonRole else { return false }
+            let label = [string(element, kAXTitleAttribute), string(element, kAXDescriptionAttribute)]
+                .compactMap { $0?.lowercased() }.joined(separator: " ")
+            if ["close", "fermer"].contains(where: label.contains) { target = (element, kAXPressAction); return true }
+            return false
+        }
+        if let (element, action) = target {
+            return AXUIElementPerformAction(element, action as CFString) == .success
+        }
+        Logger(subsystem: "io.github.islet.Islet", category: "notifications")
+            .notice("No close action on banner. Actions: \(actions(of: banner), privacy: .public)")
+        return false
+    }
+
     private static func isReplyAction(_ name: String) -> Bool {
         let lower = name.lowercased()
         return lower.contains("répondre") || lower.contains("reply")
@@ -536,6 +727,80 @@ final class NotificationService: ObservableObject {
 
 #if DEBUG
 extension NotificationService {
+    /// `Islet --banner-test <file>` (launched with `open`, so Islet's own Accessibility
+    /// grant applies): shows a test notification, dumps its banner's accessibility tree with
+    /// every action, tries to dismiss it, and reports whether it left the screen.
+    static func debugBannerTest(output: URL) {
+        Task { @MainActor in
+            var report = ""
+            @MainActor func dumpTree(_ element: AXUIElement, _ depth: Int) {
+                guard depth < 12 else { return }
+                let role = string(element, kAXRoleAttribute) ?? "?"
+                let subrole = string(element, kAXSubroleAttribute).map { "/\($0)" } ?? ""
+                let desc = string(element, kAXDescriptionAttribute).map { " desc=\"\($0)\"" } ?? ""
+                let title = string(element, kAXTitleAttribute).map { " title=\"\($0)\"" } ?? ""
+                let value = string(element, kAXValueAttribute).map { " value=\"\($0.prefix(40))\"" } ?? ""
+                let stack = string(element, "AXStackingIdentifier").map { " stack=\($0)" } ?? ""
+                let acts = actions(of: element).map { $0.replacingOccurrences(of: "\n", with: " | ") }
+                report += String(repeating: "  ", count: depth) + role + subrole + title + desc + value + stack
+                    + (acts.isEmpty ? "" : " actions=\(acts)") + "\n"
+                for child in elements(element, kAXChildrenAttribute) { dumpTree(child, depth + 1) }
+            }
+            guard AXIsProcessTrusted(),
+                  let app = NSRunningApplication.runningApplications(withBundleIdentifier: notificationCenterID).first else {
+                try? "not trusted".write(to: output, atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+                return
+            }
+            let nc = AXUIElementCreateApplication(app.processIdentifier)
+            let script = Process()
+            script.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            script.arguments = ["-e", "display notification \"Corps du test\" with title \"Titre test\""]
+            try? script.run()
+            var banner: AXUIElement?
+            for _ in 0..<400 {
+                try? await Task.sleep(for: .milliseconds(10))
+                banner = firstDescendant(of: nc, maxDepth: 10) { element in
+                    let subrole = string(element, kAXSubroleAttribute) ?? ""
+                    return subrole.hasPrefix("AXNotificationCenter") && !subrole.contains("Widget")
+                        || string(element, "AXStackingIdentifier") != nil
+                }
+                if banner != nil { break }
+            }
+            report += "=== tree with banner\n"
+            dumpTree(nc, 0)
+            if let banner {
+                func shot(_ name: String) {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                    process.arguments = ["-x", "-R", "1100,30,412,160", output.deletingLastPathComponent().appendingPathComponent("\(name).png").path]
+                    try? process.run()
+                }
+                let service = NotificationService()
+                report += "=== suppress returned \(service.suppress(banner))\n"
+                for step in 0..<4 {
+                    try? await Task.sleep(for: .milliseconds(250))
+                    shot("hidden-\(step)")
+                }
+                try? await Task.sleep(for: .seconds(2.5))
+                report += "window restored: \(service.hiddenWindow == nil)\n"
+                // An ordinary notification afterwards must show as usual.
+                let second = Process()
+                second.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                second.arguments = ["-e", "display notification \"Doit rester visible\" with title \"Deuxième\""]
+                try? second.run()
+                for step in 0..<3 {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    shot("after-\(step)")
+                }
+            } else {
+                report += "no banner found\n"
+            }
+            try? report.write(to: output, atomically: true, encoding: .utf8)
+            NSApp.terminate(nil)
+        }
+    }
+
     func debugInject(_ samples: [Item]) {
         items = samples
         isTrusted = true

@@ -210,6 +210,7 @@ private struct AppearancePane: View {
     @AppStorage(Preferences.Key.showClaudeTab) private var showClaudeTab = true
     @AppStorage(Preferences.Key.claudeModel) private var claudeModel = ClaudeService.Model.opus
     @AppStorage(Preferences.Key.claudeEffort) private var claudeEffort = ClaudeService.Effort.low
+    @AppStorage(Preferences.Key.claudeAutonomy) private var claudeAutonomy = ClaudeService.Autonomy.ask
     @Environment(\.colorScheme) private var systemScheme
 
     private var glassAvailable: Bool {
@@ -298,10 +299,13 @@ private struct AppearancePane: View {
                     ForEach(ClaudeService.Effort.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                Picker("Actions", selection: $claudeAutonomy) {
+                    ForEach(ClaudeService.Autonomy.allCases) { Text($0.title).tag($0) }
+                }
             } header: {
                 Text("Claude")
             } footer: {
-                Text("L'onglet Claude passe par Claude Code et le compte Claude connecté sur ce Mac (ou que vous connectez depuis l'île). Les questions sont envoyées à Anthropic ; Islet ne conserve ni identifiants ni conversations.")
+                Text("L'onglet Claude passe par Claude Code et le compte Claude connecté sur ce Mac. Claude peut lire vos fichiers et chercher sur le web ; il ne modifie un fichier ou n'exécute une commande qui change quelque chose qu'à votre demande, après votre accord dans l'île (sauf réglage ci-dessus). Il travaille dans le dossier choisi en haut de l'onglet. Les demandes sont envoyées à Anthropic ; Islet ne conserve ni identifiants ni conversations.")
             }
 
             Section {
@@ -676,6 +680,8 @@ private struct ActivitiesPane: View {
 private struct NotificationsPane: View {
     @AppStorage(Preferences.Key.notifications) private var notifications = true
     @AppStorage(Preferences.Key.showNotificationPeek) private var showNotificationPeek = true
+    @AppStorage(Preferences.Key.claudeDesktopAlerts) private var claudeDesktopAlerts = true
+    @AppStorage(Preferences.Key.claudeReplaceBanners) private var claudeReplaceBanners = true
     @State private var accessibilityGranted = AXIsProcessTrusted()
 
     var body: some View {
@@ -694,6 +700,16 @@ private struct NotificationsPane: View {
             } footer: {
                 Text("Islet lit les bannières de notification via l'Accessibilité pour les afficher et y répondre. Elles restent en mémoire (40 au plus) et disparaissent à la fermeture d'Islet. Pour répondre longtemps après l'arrivée, réglez l'app sur le style « Alertes » dans Réglages Système › Notifications.")
             }
+
+            Section {
+                Toggle("Fins de tâches de Claude dans l'île", isOn: $claudeDesktopAlerts)
+                Toggle("Remplacer les bannières de Claude", isOn: $claudeReplaceBanners)
+                    .disabled(!claudeDesktopAlerts || !notifications)
+            } header: {
+                Text("Claude Desktop")
+            } footer: {
+                Text("Quand Claude Desktop termine une tâche ou attend votre réponse, l'île l'annonce ; un clic ouvre la conversation. Les bannières de Claude sont alors retirées dès leur arrivée (Accessibilité requise). Les tâches Claude Code sont aussi repérées sans bannière, via les sessions enregistrées par Claude Desktop sur ce Mac, lues localement et gardées en mémoire.")
+            }
         }
         .onAppear { accessibilityGranted = AXIsProcessTrusted() }
     }
@@ -708,6 +724,7 @@ private struct PrivacyPane: View {
                 Label("Aucune donnée collectée, aucune télémétrie.", systemImage: "hand.raised.fill")
                 Label("Seule connexion réseau : les pochettes Spotify (i.scdn.co).", systemImage: "network")
                 Label("Notifications traitées en mémoire, jamais enregistrées.", systemImage: "memorychip")
+                Label("Claude : demandes envoyées à Anthropic via Claude Code, actions soumises à votre accord.", systemImage: "sparkle")
                 Label("Notes et croquis enregistrés sur ce Mac uniquement.", systemImage: "note.text")
                 Label("Code signé, Hardened Runtime, open source.", systemImage: "lock.shield.fill")
             }

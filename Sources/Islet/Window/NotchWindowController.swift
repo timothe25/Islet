@@ -65,6 +65,7 @@ final class NotchWindowController {
         }
         panel.contentView = container
         viewModel.setKeyboardFocus = { [weak self] focused in self?.setKeyboardFocus(focused) }
+        viewModel.reserveWindow = { [weak self] island in self?.reserve(island) }
 
         observe()
         installMonitors()
@@ -208,6 +209,28 @@ final class NotchWindowController {
         // island by half a point to one side).
         let width = ceil((island.width + margin.width * 2) / 2) * 2
         return CGSize(width: width, height: ceil(island.height + margin.height))
+    }
+
+    /// Grows the window ahead of a bigger activity, so the island's spring starts on a
+    /// window that already fits it (a resize in the same frame drops the first ones).
+    private func reserve(_ island: CGSize) {
+        var margin = CGSize(width: 14, height: 14)
+        if viewModel.lock.isLocked { margin.width = 80 }
+        let width = ceil((island.width + margin.width * 2) / 2) * 2
+        let wanted = CGSize(width: max(width, currentSize.width), height: max(ceil(island.height + margin.height), currentSize.height))
+        guard wanted != currentSize else { return }
+        shrinkWork?.cancel()
+        applyFrame(size: wanted)
+        // Given back if the activity doesn't come after all.
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.applyFrame(size: self.targetWindowSize())
+                self.evaluatePointer()
+            }
+        }
+        shrinkWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
     }
 
     private func layoutChanged() {

@@ -18,9 +18,9 @@ Libre, open source, native et légère.
 
 ---
 
-Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la manière de la Dynamic Island de l'iPhone : la musique en cours, vos notifications (avec réponse directe), des notes et croquis rapides, une question rapide à Claude, un minuteur, le calendrier, le volume, la batterie, vos AirPods et une étagère de fichiers. Tout est animé avec des ressorts fluides, et l'app consomme **environ 0 % de CPU au repos**.
+Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la manière de la Dynamic Island de l'iPhone : la musique en cours, vos notifications (avec réponse directe), des notes et croquis rapides, Claude (qui répond et agit), un minuteur, le calendrier, le volume, la batterie, vos AirPods et une étagère de fichiers. Tout est animé avec des ressorts fluides, et l'app consomme **environ 0 % de CPU au repos**.
 
-> *English summary: Islet is a free, open-source, native macOS app that turns the MacBook notch into a Dynamic Island: now playing, notifications with inline replies, quick notes and sketches (global shortcut), quick questions to Claude (through Claude Code and your Claude account), timer, calendar, volume/battery/AirPods activities, a file shelf, and full theming (light/dark, Liquid Glass, accent colours). macOS 14+, Apple Silicon and Intel. The interface is in French.*
+> *English summary: Islet is a free, open-source, native macOS app that turns the MacBook notch into a Dynamic Island: now playing, notifications with inline replies, quick notes and sketches (global shortcut), Claude in the notch (answers, reads files, searches the web, edits files and runs commands after your approval, through Claude Code and your Claude account), Claude Desktop task alerts that open the right conversation, timer, calendar, volume/battery/AirPods activities, a file shelf, and full theming (light/dark, Liquid Glass, accent colours). macOS 14+, Apple Silicon and Intel. The interface is in French.*
 
 ## Fonctionnalités
 
@@ -36,6 +36,7 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 | ![Volume](docs/images/closed-volume.png) | **Volume, batterie, écran verrouillé** : HUD de volume, animation de recharge, cadenas qui s'ouvre au déverrouillage. |
 | ![Enregistrement de l'écran](docs/images/closed-recording.png) | **Enregistrement** : point rouge et durée pendant une vidéo de l'écran. Un clic l'arrête. |
 | ![Capture enregistrée](docs/images/closed-captured.png) | **Capture enregistrée** : la vignette tombe dans l'encoche, prête à être glissée vers une app. |
+| ![Tâche terminée dans Claude](docs/images/closed-claude.png) | **Claude a terminé** : une tâche finie dans Claude Desktop (ou dans l'île) s'annonce avec ses derniers mots ; un clic ouvre la conversation. Les bannières de Claude sont remplacées, les suivantes s'enchaînent sans que l'île se replie. |
 | ![Fichiers glissés vers l'encoche](docs/images/closed-file-drag.png) | **Étagère** : dès que vous glissez des fichiers, l'encoche vous invite à les déposer. |
 
 ### Dans l'île ouverte
@@ -52,13 +53,14 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 
 | Claude | Capture |
 |---|---|
-| ![Onglet Claude](docs/images/open-claude.png) | ![Onglet Capture](docs/images/open-capture.png) |
-| Une question rapide, la réponse en direct. Résumer, expliquer, corriger ou traduire le texte copié en un clic. | Écran, fenêtre ou zone, en photo ou en vidéo. |
+| ![Onglet Claude : Claude demande l'autorisation de modifier un fichier](docs/images/open-claude-agent.png) | ![Onglet Capture](docs/images/open-capture.png) |
+| Claude répond, lit vos fichiers, cherche sur le web, et modifie ou exécute **après votre accord** dans l'île. | Écran, fenêtre ou zone, en photo ou en vidéo. |
 
 - **Accueil** : lecteur complet (pochette au format réel, barre de progression déplaçable, volume) et calendrier de la semaine avec les événements du jour.
 - **Notes** : prenez une note ou faites un schéma sans quitter ce que vous faites. **⌃⌥N, depuis n'importe quelle app**, ouvre l'île sur une note vierge, prête à écrire ; Échap la referme. L'île s'agrandit sur cet onglet pour laisser de la place. Les croquis : stylo dont l'épaisseur suit la vitesse du geste, surligneur, ligne, flèche, rectangle et ellipse (⇧ pour contraindre), gomme, 7 couleurs, 3 épaisseurs, annuler / rétablir (⌘Z, ⇧⌘Z). Copiez une note ou glissez-la dans une autre app : le texte tel quel, le croquis en image PNG sur fond blanc. Une note supprimée se récupère quelques secondes avec « Annuler ».
 - **Étagère** : glissez des fichiers ou des dossiers sur l'encoche pour les garder sous la main, puis glissez-les ailleurs ou envoyez-les par AirDrop.
-- **Claude** : une question rapide à Claude, réponse en direct dans l'île (suite de conversation, copie, actions sur le texte copié). Utilise [Claude Code](https://code.claude.com/docs) et votre compte Claude, sans clé API ; connexion possible depuis l'île.
+- **Claude** : demandez, ou faites faire. Claude lit vos fichiers, cherche et lit des pages web (sources en lien), et, quand vous le lui demandez, modifie des fichiers ou exécute des commandes : chaque action de ce type s'affiche d'abord dans l'île (« Refuser », « Toujours », « Autoriser »). Les étapes défilent en direct puis se replient en un résumé ; la réponse s'écrit avec un fondu. Il travaille dans le dossier choisi en haut de l'onglet (votre dossier personnel par défaut). Île fermée, l'encoche montre que Claude travaille, puis annonce la réponse ou la demande d'accord. Utilise [Claude Code](https://code.claude.com/docs) et votre compte Claude, sans clé API ; connexion possible depuis l'île.
+- **Claude Desktop** : quand une tâche se termine ou que Claude attend votre réponse, l'île l'annonce à la place de la bannière de Claude, avec la fin de sa réponse ; un clic ouvre la bonne conversation. Activable dans Réglages › Notifications.
 - **Capture** : toutes les captures de macOS en un clic. Photo de l'écran, d'une fenêtre ou d'une zone ; vidéo de l'écran ou d'une zone. Délai (3, 5 ou 10 s, avec compte à rebours dans l'encoche), copie dans le presse-papiers, curseur, micro, clics. Pendant un enregistrement, l'encoche affiche un point rouge et la durée : un clic dessus l'arrête. La capture « tombe » ensuite dans l'encoche ; glissez sa vignette vers n'importe quelle app. Les fichiers vont dans le dossier choisi pour les captures de macOS (⇧⌘5 › Options).
 
 ## Installation
@@ -153,7 +155,7 @@ Dans **Réglages → Apparence**, avec un aperçu en direct :
 - **Animations** : douces, standard ou vives. « Réduire les animations » de macOS est respecté.
 - **Effets** : ombre portée, liseré lumineux.
 - **Onglets** : ordre (glisser-déposer ou flèches) et visibilité de chaque onglet.
-- **Claude** : modèle (Opus 5.5, Sonnet 5.5, Haiku 5.5) et profondeur des réponses (rapides, équilibrées, approfondies).
+- **Claude** : modèle (Opus 5.5, Sonnet 5.5, Haiku 5.5), profondeur des réponses (rapides, équilibrées, approfondies) et actions (demander avant chaque action, ou modifier les fichiers sans demander).
 
 Le raccourci des notes rapides se choisit dans **Réglages → Général → Notes** (⌃⌥N, ⌥⌘N, ⌃⌥⌘N ou aucun).
 
@@ -165,7 +167,8 @@ Les **activités** (musique, volume, batterie, appareil audio, rappels de calend
 
 - **Aucune télémétrie**, aucun compte, aucune donnée envoyée. Connexions réseau : les pochettes Spotify, et GitHub pour les mises à jour (désactivable).
 - **Notifications** gardées en mémoire uniquement (40 au plus), effacées à la fermeture d'Islet.
-- **Claude** : les questions sont envoyées à Anthropic via Claude Code, avec votre compte ; Islet ne stocke ni identifiants ni conversations (rien n'est enregistré sur disque, sessions non sauvegardées).
+- **Claude** : les demandes sont envoyées à Anthropic via Claude Code, avec votre compte ; Islet ne stocke ni identifiants ni conversations (rien n'est enregistré sur disque, sessions non sauvegardées). Claude ne modifie rien et n'exécute aucune commande qui change quelque chose sans votre accord dans l'île (sauf si vous l'autorisez dans les réglages).
+- **Claude Desktop** : Islet lit localement, à la demande, les sessions que Claude Desktop enregistre sur ce Mac (titre, dossier, compteur de tâches) et la dernière réponse de la session terminée, pour l'aperçu ; rien n'est copié ni envoyé.
 - **Notes** enregistrées sur ce Mac uniquement (`~/Library/Application Support/Islet/Notes.json`, lisible par vous seul). Le raccourci global ne demande aucune autorisation : Islet ne voit aucune autre frappe.
 - **Code signé** avec le Hardened Runtime. Scripts AppleScript constants, sans injection possible.
 - **Mises à jour vérifiées** : empreinte SHA-256 et signature du projet contrôlées avant toute installation.
@@ -201,8 +204,13 @@ swift run Islet --readme-shots docs/images  # les captures de ce README
 # sans toucher à vos notes, depuis un terminal autorisé à enregistrer l'écran :
 CONFIG=debug ./scripts/build.sh
 build/Islet.app/Contents/MacOS/Islet --notes-selftest /tmp/notes-test
-# Onglet Claude (pose une vraie question avec votre compte) et invitation au dépôt :
+# Claude : cartes dans l'encoche, puis de vraies demandes avec votre compte (Haiku) dans
+# un dossier jetable : lire un fichier, en créer un (accord donné par le test), le web.
 build/Islet.app/Contents/MacOS/Islet --claude-selftest /tmp/claude-test
+# Claude Desktop, sur une copie factice de ses sessions (jamais les vraies) :
+mkdir -p /tmp/cd/support/claude-code-sessions/a/b /tmp/cd/projects
+ISLET_CLAUDE_SUPPORT=/tmp/cd/support ISLET_CLAUDE_PROJECTS=/tmp/cd/projects \
+  build/Islet.app/Contents/MacOS/Islet --claude-selftest /tmp/claude-test --desktop-only
 ```
 
 ### Architecture

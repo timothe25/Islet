@@ -9,7 +9,7 @@ struct ExpandedView: View {
 
         VStack(spacing: 0) {
             HeaderView(vm: vm, battery: vm.battery, shelf: vm.shelf, timer: vm.timer, notifications: vm.notifications,
-                       capture: vm.capture)
+                       capture: vm.capture, claude: vm.claude)
                 .frame(height: notch.height)
 
             ZStack {
@@ -65,6 +65,7 @@ private struct HeaderView: View {
     @ObservedObject var timer: TimerService
     @ObservedObject var notifications: NotificationService
     @ObservedObject var capture: ScreenCaptureService
+    @ObservedObject var claude: ClaudeService
 
     var body: some View {
         let notch = vm.notch.size.width
@@ -101,9 +102,30 @@ private struct HeaderView: View {
 
     private func tabs(showTitle: Bool, tight: Bool = false) -> some View {
         TabSwitcher(tab: $vm.tab, tabs: vm.visibleTabs, shelfCount: shelf.items.count, timerActive: timer.isActive,
-                    unread: notifications.unreadCount, recording: capture.isRecording, showTitle: showTitle,
+                    unread: notifications.unreadCount, recording: capture.isRecording,
+                    claude: claude.permission != nil ? .waiting : (claude.isBusy ? .working : nil), showTitle: showTitle,
                     itemPadding: tight ? 6 : 8)
             .fixedSize()
+    }
+}
+
+enum ClaudeDot { case working, waiting }
+
+/// On the Claude tab: a slow pulse while Claude works, a stronger one when it waits.
+private struct ClaudeTabDot: View {
+    var state: ClaudeDot
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let pulse = (sin(t * (state == .waiting ? 6 : 3)) + 1) / 2
+            Circle()
+                .fill(ClaudeView.tint)
+                .frame(width: 5, height: 5)
+                .opacity(0.45 + 0.55 * pulse)
+                .scaleEffect(state == .waiting ? 0.9 + 0.35 * pulse : 1)
+        }
+        .frame(width: 7, height: 7)
     }
 }
 
@@ -114,6 +136,8 @@ private struct TabSwitcher: View {
     var timerActive: Bool
     var unread: Int
     var recording: Bool
+    /// Claude works (or waits for the user) in its tab.
+    var claude: ClaudeDot?
     var showTitle: Bool
     var itemPadding: CGFloat = 8
     @Environment(\.colorScheme) private var scheme
@@ -151,6 +175,10 @@ private struct TabSwitcher: View {
                             Circle()
                                 .fill(.orange)
                                 .frame(width: 5, height: 5)
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                        if item == .claude, let claude, !selected {
+                            ClaudeTabDot(state: claude)
                                 .transition(.scale.combined(with: .opacity))
                         }
                         if item == .capture && recording && !selected {

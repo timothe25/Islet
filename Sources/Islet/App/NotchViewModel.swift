@@ -58,6 +58,10 @@ final class NotchViewModel: ObservableObject {
         case captured(id: UUID)
         /// Files are being dragged somewhere on screen: the island invites the drop.
         case fileDrag
+        /// Claude (in Islet or Claude Desktop) finished a task or needs the user.
+        case claudeCard(ClaudeCard)
+        /// Claude is working in the island's Claude tab while the island is closed.
+        case claudeWorking
 
         /// Height the activity adds under the camera row.
         var extraHeight: CGFloat {
@@ -65,6 +69,7 @@ final class NotchViewModel: ObservableObject {
             case .trackPeek, .notification, .update: NotchViewModel.peekRowHeight
             case .audioDevice: NotchViewModel.deviceCardHeight
             case .captured: NotchViewModel.captureCardHeight
+            case .claudeCard: NotchViewModel.claudeCardHeight
             default: 0
             }
         }
@@ -91,6 +96,8 @@ final class NotchViewModel: ObservableObject {
             case .recording: "recording"
             case .captured: "captured"
             case .fileDrag: "fileDrag"
+            case .claudeCard: "claudeCard"
+            case .claudeWorking: "claudeWorking"
             }
         }
     }
@@ -136,10 +143,14 @@ final class NotchViewModel: ObservableObject {
     let notes = NotesStore()
     #endif
     let claude = ClaudeService()
+    let claudeDesktop = ClaudeDesktopWatcher()
 
     var openSettings: (() -> Void)?
     /// Lets the panel take / release keyboard focus (set by the window controller).
     var setKeyboardFocus: ((Bool) -> Void)?
+    /// Makes the window big enough for an island of this size ahead of time (set by the
+    /// window controller).
+    var reserveWindow: ((CGSize) -> Void)?
 
     private var transient: Compact?
     private var transientTask: Task<Void, Never>?
@@ -159,6 +170,8 @@ final class NotchViewModel: ObservableObject {
             self?.prewarm()
             try? await Task.sleep(for: .seconds(1.5))
             self?.scheduleUnmount(after: .zero)
+            try? await Task.sleep(for: .seconds(1))
+            Self.prewarmClaudeCard()
         }
     }
 
@@ -195,6 +208,8 @@ final class NotchViewModel: ObservableObject {
     nonisolated static let deviceCardHeight: CGFloat = 80
     /// Extra height of the "capture saved" card.
     nonisolated static let captureCardHeight: CGFloat = 62
+    /// Extra height of a Claude card (task finished, waiting for you).
+    nonisolated static let claudeCardHeight: CGFloat = 50
     /// How long the audio device connection card stays.
     static let deviceCardDuration: TimeInterval = 4.2
 
@@ -217,6 +232,8 @@ final class NotchViewModel: ObservableObject {
         case .recording: return h + 34
         case .captured: return 74
         case .fileDrag: return h + 34
+        case .claudeCard: return 116
+        case .claudeWorking: return h + 22
         }
     }
 
@@ -249,6 +266,7 @@ final class NotchViewModel: ObservableObject {
         case .closed:
             if case .audioDevice = compact { return (10, 28) }
             if case .captured = compact { return (10, 22) }
+            if case .claudeCard = compact { return (10, 22) }
             // At rest: no flares, so nothing sticks out beside the camera.
             if compact == .idle && notch.hasHardwareNotch { return (0, 10) }
             if compact.extraHeight > 0 { return (8, 18) }
@@ -285,6 +303,7 @@ final class NotchViewModel: ObservableObject {
         if case .notification = transient { self.tab = .notifications }
         if case .update = transient { self.tab = .home }
         if case .captured = transient { self.tab = .capture }
+        if case .claudeCard(let card) = compact, card.source == .islet { self.tab = .claude }
         if capture.isRecording { self.tab = .capture }
         transient = nil
         if let tab { self.tab = tab }
@@ -353,6 +372,12 @@ final class NotchViewModel: ObservableObject {
         withAnimation(.islandClose) {
             status = .closed
             if tab == .shelf && shelf.items.isEmpty { tab = .home }
+            // Activities that only show while closed (Claude at work) come back with the shape.
+            let next = targetCompact()
+            if next != compact {
+                if next.kind != compact.kind { previousCompact = compact }
+                compact = next
+            }
         }
         notes.endSession()
         unmountTask = Task { [weak self] in
@@ -363,9 +388,14 @@ final class NotchViewModel: ObservableObject {
         }
     }
 
-    /// A click on the closed island: stops a recording or a countdown, otherwise opens.
+    /// A click on the closed island: stops a recording or a countdown, opens what a Claude
+    /// card points to, otherwise opens.
     func islandTapped() {
         guard status != .open else { return }
+        if case .claudeCard(let card) = compact {
+            openClaudeCard(card)
+            return
+        }
         switch capture.state {
         case .recording:
             capture.stopRecording()
@@ -394,6 +424,127 @@ final class NotchViewModel: ObservableObject {
         switch capture.state {
         case .preparing, .capturing: true
         default: false
+        }
+    }
+
+    // MARK: - Claude
+
+    /// Draws a Claude card once, off screen, shortly after launch: fonts, symbols and views
+    /// are then ready, and the first real card doesn't cost its opening frames.
+    private static func prewarmClaudeCard() {
+        let card = ClaudeCard(id: "warm", source: .desktop(nil), kind: .finished, title: "Claude", detail: "Prêt", project: "Islet")
+        let view = HStack {
+            ClaudeCardMark(kind: .finished)
+            ClaudeCardView(card: card, hovering: true)
+            ClaudeCardStatus(kind: .finished, queued: 1)
+            ClaudeCardStatus(kind: .needsInput, queued: 0)
+            ClaudeCardStatus(kind: .permission, queued: 0)
+        }
+        .frame(width: 420, height: 60)
+        .environment(\.colorScheme, .dark)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+        _ = renderer.nsImage
+    }
+
+    private var claudeQueue: [ClaudeCard] = []
+
+    private func updateClaudeDesktop() {
+        let on = Preferences.bool(Preferences.Key.claudeDesktopAlerts)
+        claudeDesktop.setEnabled(on)
+        notifications.claudeDesktop = on ? claudeDesktop : nil
+    }
+
+    private func claudeDesktopEvent(_ event: ClaudeDesktopWatcher.Event, fromBanner: Bool) {
+        // From the session records: the banner (if any) never came, list it too.
+        if !fromBanner {
+            notifications.addExternal(bundleID: ClaudeDesktopWatcher.bundleID, appName: "Claude",
+                                      title: event.title, subtitle: event.project ?? "", body: event.detail, route: event.route)
+        }
+        let kind: ClaudeCard.Kind = switch event.kind {
+        case .finished: .finished
+        case .needsInput: .needsInput
+        case .permission: .permission
+        }
+        presentClaudeCard(ClaudeCard(id: UUID().uuidString, source: .desktop(event.route), kind: kind,
+                                     title: event.title, detail: event.detail, project: event.project))
+    }
+
+    private func claudeAttention(_ attention: ClaudeService.Attention) {
+        guard status != .open else { return }
+        switch attention {
+        case .permission:
+            // Shown by `baseCompact` for as long as it waits.
+            recomputeCompact()
+        case .finished(let exchange):
+            let first = exchange.answer.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            let detail = ClaudeService.plainLine(first)
+            presentClaudeCard(ClaudeCard(id: UUID().uuidString, source: .islet, kind: .finished,
+                                         title: exchange.label ?? exchange.question, detail: detail, project: nil))
+        }
+    }
+
+    /// Shows a card, or queues it behind the one on screen (they then follow each other
+    /// without the island folding back in between).
+    private var claudeCardArriving = false
+
+    private func presentClaudeCard(_ card: ClaudeCard) {
+        guard !lock.isLocked, status != .open else { return }
+        if case .claudeCard(var current) = transient {
+            claudeQueue.append(card)
+            current.queued = claudeQueue.count
+            transient = .claudeCard(current)
+            recomputeCompact()
+            return
+        }
+        if claudeCardArriving {
+            claudeQueue.append(card)
+            return
+        }
+        // The window grows first; the island springs open two frames later, on a window
+        // that already fits it, so its very first frames are drawn.
+        claudeCardArriving = true
+        let side = sideWidth(for: .claudeCard(card))
+        reserveWindow?(CGSize(width: notch.size.width + side * 2 + 18 + 20,
+                              height: notch.size.height + Self.claudeCardHeight + 6))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.035) { [weak self] in
+            guard let self else { return }
+            self.claudeCardArriving = false
+            guard !self.lock.isLocked, self.status != .open else { return }
+            var first = card
+            first.queued = self.claudeQueue.count
+            if Preferences.bool(Preferences.Key.hapticFeedback) {
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            }
+            self.showTransient(.claudeCard(first), for: 5.5, holdWhileHovered: true)
+        }
+    }
+
+    /// Next queued card, in place of the one leaving. False when the queue is empty.
+    private func showNextClaudeCard() -> Bool {
+        guard !claudeQueue.isEmpty, status != .open, !lock.isLocked else {
+            claudeQueue.removeAll()
+            return false
+        }
+        var next = claudeQueue.removeFirst()
+        next.queued = claudeQueue.count
+        showTransient(.claudeCard(next), for: 4.5, holdWhileHovered: true)
+        return true
+    }
+
+    /// A click on a Claude card: the conversation in Claude Desktop, or the Claude tab.
+    func openClaudeCard(_ card: ClaudeCard) {
+        switch card.source {
+        case .islet:
+            claudeQueue.removeAll()
+            open(tab: .claude)
+        case .desktop(let route):
+            ClaudeDesktopWatcher.open(route: route)
+            transientTask?.cancel()
+            if !showNextClaudeCard() {
+                transient = nil
+                recomputeCompact()
+            }
         }
     }
 
@@ -441,7 +592,10 @@ final class NotchViewModel: ObservableObject {
             if Preferences.bool(Preferences.Key.hapticFeedback) {
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             }
-            if Preferences.bool(Preferences.Key.openOnHover) {
+            // A Claude card stays a card under the pointer: a click opens its conversation.
+            var showsClaudeCard = false
+            if case .claudeCard = compact { showsClaudeCard = true }
+            if Preferences.bool(Preferences.Key.openOnHover) && !showsClaudeCard {
                 hoverOpenTask = Task { [weak self] in
                     try? await Task.sleep(for: .milliseconds(280))
                     guard let self, !Task.isCancelled, self.pointerInside, self.status == .peeking else { return }
@@ -512,9 +666,22 @@ final class NotchViewModel: ObservableObject {
                 guard let self else { return }
                 self.recomputeCompact()
                 self.notifications.setEnabled(Preferences.bool(Preferences.Key.notifications))
+                self.updateClaudeDesktop()
             }
             .store(in: &cancellables)
         notifications.setEnabled(Preferences.bool(Preferences.Key.notifications))
+        updateClaudeDesktop()
+        claudeDesktop.onEvent = { [weak self] event in self?.claudeDesktopEvent(event, fromBanner: false) }
+        notifications.onClaudeDesktop = { [weak self] event in self?.claudeDesktopEvent(event, fromBanner: true) }
+
+        claude.$exchanges
+            .map { $0.last?.isRunning ?? false }
+            .removeDuplicates()
+            .combineLatest(claude.$permission.map { $0?.id }.removeDuplicates())
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.recomputeCompact() } }
+            .store(in: &cancellables)
+        claude.onAttention = { [weak self] attention in self?.claudeAttention(attention) }
 
         // Theme changes can resize the island or hide the current tab.
         themeStore.$theme
@@ -658,7 +825,7 @@ final class NotchViewModel: ObservableObject {
         }
     }
 
-    private func showTransient(_ activity: Compact, for duration: TimeInterval) {
+    private func showTransient(_ activity: Compact, for duration: TimeInterval, holdWhileHovered: Bool = false) {
         guard status != .open, !captureHidesIsland else { return }
         if case .countdown = capture.state { return }
         transientTask?.cancel()
@@ -668,6 +835,14 @@ final class NotchViewModel: ObservableObject {
         transientTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(duration))
             guard let self, !Task.isCancelled else { return }
+            if holdWhileHovered {
+                // Stays while the pointer is on it (it may be read, or about to be clicked).
+                while self.pointerInside && !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+                guard !Task.isCancelled else { return }
+            }
+            if case .claudeCard = activity, self.showNextClaudeCard() { return }
             if case .lock = activity {
                 // Unlocked: the padlock first melts into the camera while the island keeps
                 // its size (if the island shrank at the same time, its edge would cut the
@@ -693,13 +868,22 @@ final class NotchViewModel: ObservableObject {
         case .preparing, .capturing: return .idle
         case .idle: break
         }
+        if let request = claude.permission, status != .open {
+            return .claudeCard(ClaudeCard(id: "permission-\(request.id)", source: .islet, kind: .permission,
+                                          title: request.title, detail: request.reason ?? request.detail, project: nil))
+        }
         if timer.isActive { return .timer }
+        if claude.isBusy && status != .open { return .claudeWorking }
         if media.isPlaying && media.track != nil && Preferences.bool(Preferences.Key.showMedia) { return .media }
         return .idle
     }
 
+    private func targetCompact() -> Compact {
+        captureHidesIsland ? .idle : (fileDragging && !lock.isLocked ? .fileDrag : (transient ?? baseCompact()))
+    }
+
     private func recomputeCompact(animated: Bool = true) {
-        let next: Compact = captureHidesIsland ? .idle : (fileDragging && !lock.isLocked ? .fileDrag : (transient ?? baseCompact()))
+        let next = targetCompact()
         guard next != compact else { return }
         if next.kind != compact.kind { previousCompact = compact }
         if animated {
@@ -712,8 +896,32 @@ final class NotchViewModel: ObservableObject {
     }
 }
 
+/// A Claude moment shown under the camera.
+struct ClaudeCard: Equatable {
+    enum Source: Equatable {
+        case islet
+        /// Claude Desktop, with the link to the conversation when known.
+        case desktop(URL?)
+    }
+    enum Kind: Equatable { case finished, needsInput, permission }
+
+    var id: String
+    var source: Source
+    var kind: Kind
+    var title: String
+    var detail: String
+    var project: String?
+    /// Cards waiting behind this one.
+    var queued = 0
+}
+
 #if DEBUG
 extension NotchViewModel {
+    /// Snapshot / self-test helper: a Claude card on the closed island.
+    func debugShowClaudeCard(_ card: ClaudeCard) {
+        presentClaudeCard(card)
+    }
+
     /// Used by the `--snapshot` developer mode only.
     func debugForce(status: Status, compact: Compact, tab: Tab = .home) {
         self.status = status
