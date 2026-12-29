@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let index = CommandLine.arguments.firstIndex(of: "--claude-selftest"), index + 1 < CommandLine.arguments.count {
             ClaudeSelfTest.run(vm: viewModel, output: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
         }
+        if let index = CommandLine.arguments.firstIndex(of: "--game-selftest"), index + 1 < CommandLine.arguments.count {
+            GameSelfTest.run(vm: viewModel, output: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
         if let index = CommandLine.arguments.firstIndex(of: "--audio-panel-test"), index + 1 < CommandLine.arguments.count {
             let output = URL(fileURLWithPath: CommandLine.arguments[index + 1])
             try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)

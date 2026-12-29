@@ -24,22 +24,36 @@ final class ClaudeService: ObservableObject {
     fileprivate nonisolated static let log = Logger(subsystem: "io.github.islet.Islet", category: "claude")
 
     enum Model: String, CaseIterable, Identifiable {
-        case opus = "claude-opus-5-5"
-        case sonnet = "claude-sonnet-5-5"
+        case fable = "claude-fable-5-2"
+        case opus = "claude-opus-5-6"
+        case sonnet = "claude-sonnet-5-6"
         case haiku = "claude-haiku-5-5"
+        // Previous generation: a choice saved by an earlier version of Islet stays valid.
+        case opus55 = "claude-opus-5-5"
+        case sonnet55 = "claude-sonnet-5-5"
         var id: Self { self }
+
+        /// The current lineup, then the previous models still offered.
+        static let latest: [Model] = [.fable, .opus, .sonnet, .haiku]
+        static let previous: [Model] = [.opus55, .sonnet55]
+
         var title: String {
             switch self {
-            case .opus: "Opus 5.5"
-            case .sonnet: "Sonnet 5.5"
+            case .fable: "Fable 5.2"
+            case .opus: "Opus 5.6"
+            case .sonnet: "Sonnet 5.6"
             case .haiku: "Haiku 5.5"
+            case .opus55: "Opus 5.5"
+            case .sonnet55: "Sonnet 5.5"
             }
         }
         var detail: String {
             switch self {
-            case .opus: "Le plus capable"
+            case .fable: "Raisonnement le plus poussé"
+            case .opus: "Recommandé, tâches complexes"
             case .sonnet: "Équilibré"
             case .haiku: "Le plus rapide"
+            case .opus55, .sonnet55: "Génération précédente"
             }
         }
     }

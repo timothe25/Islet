@@ -89,9 +89,9 @@ struct ClaudeView: View {
     private var modelMenu: some View {
         Menu {
             Picker("Modèle", selection: $model) {
-                ForEach(ClaudeService.Model.allCases) { model in
-                    Text("\(model.title) · \(model.detail)").tag(model)
-                }
+                ForEach(ClaudeService.Model.latest) { Text("\($0.title) · \($0.detail)").tag($0) }
+                Divider()
+                ForEach(ClaudeService.Model.previous) { Text("\($0.title) · \($0.detail)").tag($0) }
             }
             .pickerStyle(.inline)
         } label: {

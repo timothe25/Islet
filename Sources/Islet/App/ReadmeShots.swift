@@ -111,6 +111,17 @@ enum ReadmeShots {
             save(desktop(NotchRootView(vm: vm), width: 860, height: height), name, in: directory)
         }
 
+        // Game: the crabs to choose from, then day, sunset and night.
+        vm.themeStore.debugSet(dark)
+        vm.game.isSelfTest = true
+        vm.game.debugSet(phase: .ready, engine: GameEngine(seed: 3), best: 412, bank: 152, skin: .orchid)
+        vm.debugForce(status: .open, compact: .media, tab: .game)
+        save(desktop(NotchRootView(vm: vm), width: 860, height: 290), "open-game", in: directory)
+        for (name, score, skin) in [("day", 60, GameSkin.red), ("sunset", 190, .lagoon), ("night", 380, .sun)] {
+            vm.game.debugSet(phase: .running, engine: GameSelfTest.played(to: score), best: 412, skin: skin)
+            save(desktop(NotchRootView(vm: vm), width: 860, height: 290), "open-game-\(name)", in: directory)
+        }
+
         // 3D models.
         let kinds: [AudioDeviceKind] = [.earbudsPro, .earbuds, .overEar, .headphones, .speaker, .laptop]
         let models = HStack(spacing: 0) {

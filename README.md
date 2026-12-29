@@ -63,6 +63,13 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 | ![Onglet Claude : Claude demande l'autorisation de modifier un fichier](docs/images/open-claude-agent.png) | ![Onglet Capture](docs/images/open-capture.png) |
 | Claude répond, lit vos fichiers, cherche sur le web, et modifie ou exécute **après votre accord** dans l'île. | Écran, fenêtre ou zone, en photo ou en vidéo. |
 
+| Jeu : *Crabe Express* | En pleine course |
+|---|---|
+| ![Onglet Jeu : écran de départ et choix du crabe](docs/images/open-game.png) | ![Course de jour dans la forêt](docs/images/open-game-day.png) |
+| Six crabes à débloquer avec les fleurs ramassées. | Sautez épines, souches et plantes carnivores, passez sous les aras. |
+| ![Course au couchant](docs/images/open-game-sunset.png) | ![Course de nuit](docs/images/open-game-night.png) |
+| Le soleil se couche en cours de route… | …puis la nuit tombe sur la forêt. |
+
 - **Accueil** : lecteur complet (pochette au format réel, barre de progression déplaçable, volume) et calendrier de la semaine avec les événements du jour. Musique, Spotify, et tous les autres lecteurs : Deezer, YouTube ou SoundCloud dans le navigateur, VLC, Podcasts… Balayez à deux doigts sur le lecteur pour changer de morceau.
 - **Contrôles** : son, luminosité de l'écran et du clavier en grands curseurs verticaux, et la **pipette** (aussi **⌃⌥C depuis n'importe quelle app**) : la couleur visée est copiée en HEX, RGB ou HSL, avec l'historique des dernières.
 - **Notes** : prenez une note ou faites un schéma sans quitter ce que vous faites. **⌃⌥N, depuis n'importe quelle app**, ouvre l'île sur une note vierge, prête à écrire ; Échap la referme. L'île s'agrandit sur cet onglet pour laisser de la place. Les croquis : stylo dont l'épaisseur suit la vitesse du geste, surligneur, ligne, flèche, rectangle et ellipse (⇧ pour contraindre), gomme, 7 couleurs, 3 épaisseurs, annuler / rétablir (⌘Z, ⇧⌘Z). Copiez une note ou glissez-la dans une autre app : le texte tel quel, le croquis en image PNG sur fond blanc. Une note supprimée se récupère quelques secondes avec « Annuler ».
@@ -71,6 +78,7 @@ Islet transforme l'encoche des MacBook Air et Pro en surface vivante, à la mani
 - **Fichiers pour Claude** : glissez des fichiers sur l'encoche puis vers « Demander à Claude » (ou le trombone) : Claude les lit et vous posez la question.
 - **Claude Code** (terminal, IDE) : fins de tâche annoncées, et autorisations accordées ou refusées depuis l'île. Activable dans Réglages › Notifications.
 - **Claude Desktop** : quand une tâche se termine ou que Claude attend votre réponse, l'île l'annonce à la place de la bannière de Claude, avec la fin de sa réponse ; un clic ouvre la bonne conversation. Activable dans Réglages › Notifications.
+- **Jeu** : *Crabe Express*, une petite course en pixel art dans la forêt amazonienne. Espace ou ↑ pour sauter, ↓ pour s'aplatir, ← → pour bouger ; les fleurs ramassées débloquent de nouveaux crabes. Aucune consommation hors d'une partie.
 - **Capture** : toutes les captures de macOS en un clic. Photo de l'écran, d'une fenêtre ou d'une zone ; vidéo de l'écran ou d'une zone. Délai (3, 5 ou 10 s, avec compte à rebours dans l'encoche), copie dans le presse-papiers, curseur, micro, clics. Pendant un enregistrement, l'encoche affiche un point rouge et la durée : un clic dessus l'arrête. La capture « tombe » ensuite dans l'encoche ; glissez sa vignette vers n'importe quelle app. Les fichiers vont dans le dossier choisi pour les captures de macOS (⇧⌘5 › Options).
 
 ## Installation
@@ -165,7 +173,7 @@ Dans **Réglages → Apparence**, avec un aperçu en direct :
 - **Animations** : douces, standard ou vives. « Réduire les animations » de macOS est respecté.
 - **Effets** : ombre portée, liseré lumineux.
 - **Onglets** : ordre (glisser-déposer ou flèches) et visibilité de chaque onglet.
-- **Claude** : modèle (Opus 5.5, Sonnet 5.5, Haiku 5.5), profondeur des réponses (rapides, équilibrées, approfondies) et actions (demander avant chaque action, ou modifier les fichiers sans demander).
+- **Claude** : modèle (Fable 5.2, Opus 5.6, Sonnet 5.6, Haiku 5.5, ou la génération précédente), profondeur des réponses (rapides, équilibrées, approfondies) et actions (demander avant chaque action, ou modifier les fichiers sans demander).
 
 Le raccourci des notes rapides se choisit dans **Réglages → Général → Notes** (⌃⌥N, ⌥⌘N, ⌃⌥⌘N ou aucun).
 
@@ -217,6 +225,8 @@ build/Islet.app/Contents/MacOS/Islet --notes-selftest /tmp/notes-test
 # Claude : cartes dans l'encoche, puis de vraies demandes avec votre compte (Haiku) dans
 # un dossier jetable : lire un fichier, en créer un (accord donné par le test), le web.
 build/Islet.app/Contents/MacOS/Islet --claude-selftest /tmp/claude-test
+# Jeu, croix des annonces et filtre YouTube (sans toucher à votre record ni à vos fleurs) :
+build/Islet.app/Contents/MacOS/Islet --game-selftest /tmp/game-test
 # Claude Desktop, sur une copie factice de ses sessions (jamais les vraies) :
 mkdir -p /tmp/cd/support/claude-code-sessions/a/b /tmp/cd/projects
 ISLET_CLAUDE_SUPPORT=/tmp/cd/support ISLET_CLAUDE_PROJECTS=/tmp/cd/projects \
@@ -232,6 +242,7 @@ Sources/Islet/
 ├── Services/   Lecture, volume (CoreAudio), batterie (IOKit), calendrier (EventKit),
 │               notifications (Accessibilité), minuteur, verrouillage, étagère,
 │               notes (fichier local), raccourci global (Carbon), Claude (Claude Code)
+├── Game/       Crabe Express : règles, crabes, images, scène Core Animation, interface
 └── Views/      Forme de l'île, vues fermée et ouverte, lecteur, calendrier, notifications,
                 minuteur, notes (TextKit, canevas Core Animation), étagère,
                 modèles 3D (SceneKit), réglages

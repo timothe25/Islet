@@ -222,6 +222,7 @@ private struct AppearancePane: View {
     @AppStorage(Preferences.Key.showCaptureTab) private var showCaptureTab = true
     @AppStorage(Preferences.Key.showNotesTab) private var showNotesTab = true
     @AppStorage(Preferences.Key.showClaudeTab) private var showClaudeTab = true
+    @AppStorage(Preferences.Key.showGameTab) private var showGameTab = true
     @AppStorage(Preferences.Key.claudeModel) private var claudeModel = ClaudeService.Model.opus
     @AppStorage(Preferences.Key.claudeEffort) private var claudeEffort = ClaudeService.Effort.low
     @AppStorage(Preferences.Key.claudeAutonomy) private var claudeAutonomy = ClaudeService.Autonomy.ask
@@ -307,7 +308,9 @@ private struct AppearancePane: View {
 
             Section {
                 Picker("Modèle", selection: $claudeModel) {
-                    ForEach(ClaudeService.Model.allCases) { Text("\($0.title) · \($0.detail)").tag($0) }
+                    ForEach(ClaudeService.Model.latest) { Text("\($0.title) · \($0.detail)").tag($0) }
+                    Divider()
+                    ForEach(ClaudeService.Model.previous) { Text("\($0.title) · \($0.detail)").tag($0) }
                 }
                 Picker("Réponses", selection: $claudeEffort) {
                     ForEach(ClaudeService.Effort.allCases) { Text($0.title).tag($0) }
@@ -343,6 +346,7 @@ private struct AppearancePane: View {
             showCaptureTab = true
             showNotesTab = true
             showClaudeTab = true
+            showGameTab = true
         }
         UserDefaults.standard.removeObject(forKey: Preferences.Key.tabOrder)
     }
@@ -435,6 +439,7 @@ private struct TabOrderRow: View {
         case .capture: Preferences.Key.showCaptureTab
         case .claude: Preferences.Key.showClaudeTab
         case .controls: Preferences.Key.showControlsTab
+        case .game: Preferences.Key.showGameTab
         }
     }
 
@@ -501,6 +506,7 @@ private struct TabOrderRow: View {
         case .capture: .purple
         case .claude: Color(red: 0.85, green: 0.47, blue: 0.34)
         case .controls: .gray
+        case .game: .green
         }
     }
 }
@@ -662,6 +668,7 @@ private struct ActivitiesPane: View {
     @AppStorage(Preferences.Key.showMedia) private var showMedia = true
     @AppStorage(Preferences.Key.showTrackPeek) private var showTrackPeek = true
     @AppStorage(Preferences.Key.otherPlayers) private var otherPlayers = true
+    @AppStorage(Preferences.Key.showYouTube) private var showYouTube = true
     @AppStorage(Preferences.Key.showVolumeHUD) private var showVolume = true
     @AppStorage(Preferences.Key.showBattery) private var showBattery = true
     @AppStorage(Preferences.Key.showAudioDevice) private var showAudioDevice = true
@@ -675,10 +682,15 @@ private struct ActivitiesPane: View {
                     .disabled(!showMedia)
                 Toggle("Autres lecteurs (Deezer, YouTube, navigateurs…)", isOn: $otherPlayers)
                     .disabled(!showMedia)
+                Toggle(isOn: $showYouTube) {
+                    Text("Vidéos YouTube")
+                    Text("Désactivez pour regarder une vidéo sans que l'île s'anime.")
+                }
+                .disabled(!showMedia || !otherPlayers)
             } header: {
                 Text("Musique")
             } footer: {
-                Text("Musique et Spotify demandent l'autorisation « Automatisation » au premier usage. Les autres lecteurs (Deezer, YouTube ou SoundCloud dans Safari, Chrome, Arc…, VLC, Podcasts) passent par le « En cours de lecture » de macOS, sans autorisation : un petit assistant système (perl) le lit pour Islet, sans réseau ni écriture.")
+                Text("Musique et Spotify demandent l'autorisation « Automatisation » au premier usage. Les autres lecteurs (Deezer, YouTube ou SoundCloud dans Safari, Chrome, Arc…, VLC, Podcasts) passent par le « En cours de lecture » de macOS, sans autorisation : un petit assistant système (perl) le lit pour Islet, sans réseau ni écriture. macOS n'indique pas le site : une vidéo YouTube est reconnue, dans un navigateur, à sa miniature au format vidéo. Les vidéos d'autres sites qui en ont une suivent donc le même réglage ; la musique (pochette carrée) reste affichée.")
             }
 
             Section("Système") {
@@ -700,6 +712,7 @@ private struct NotificationsPane: View {
     @AppStorage(Preferences.Key.notifications) private var notifications = true
     @AppStorage(Preferences.Key.showNotificationPeek) private var showNotificationPeek = true
     @AppStorage(Preferences.Key.claudeDesktopAlerts) private var claudeDesktopAlerts = true
+    @AppStorage(Preferences.Key.claudeCardClose) private var claudeCardClose = true
     @AppStorage(Preferences.Key.claudeReplaceBanners) private var claudeReplaceBanners = true
     @State private var accessibilityGranted = AXIsProcessTrusted()
 
@@ -718,6 +731,14 @@ private struct NotificationsPane: View {
                 }
             } footer: {
                 Text("Islet lit les bannières de notification via l'Accessibilité pour les afficher et y répondre. Elles restent en mémoire (40 au plus) et disparaissent à la fermeture d'Islet. Pour répondre longtemps après l'arrivée, réglez l'app sur le style « Alertes » dans Réglages Système › Notifications.")
+            }
+
+            Section {
+                Toggle("Croix pour fermer les annonces de Claude", isOn: $claudeCardClose)
+            } header: {
+                Text("Claude dans l'encoche")
+            } footer: {
+                Text("Fermer une annonce n'y répond pas. Une demande d'autorisation de l'onglet Claude vous y attend ; celle de Claude Code repart dans son terminal.")
             }
 
             Section {

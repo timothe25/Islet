@@ -331,6 +331,12 @@ final class ClaudeCodeBridge: ObservableObject {
         permission.terminal.activate()
     }
 
+    /// Dismissed in the island, without an answer: Claude Code asks in its own prompt,
+    /// without bringing the terminal to the front.
+    func dismiss(_ permission: Permission) {
+        answer(permission, ["behavior": "ask"])
+    }
+
     private func answer(_ permission: Permission, _ response: [String: Any]) {
         guard pending.contains(permission) else { return }
         reply(permission, response)

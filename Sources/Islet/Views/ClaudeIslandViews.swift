@@ -9,10 +9,12 @@ struct ClaudeCardView: View {
     var card: ClaudeCard
     /// The pointer is on the island: hint that a click opens the conversation.
     var hovering: Bool
+    /// Puts the card away without answering (nil: no close button).
+    var close: (() -> Void)?
 
     var body: some View {
         ZStack {
-            CardContent(card: card, hovering: hovering)
+            CardContent(card: card, hovering: hovering, close: close)
                 .id(card.id)
                 .transition(.asymmetric(
                     insertion: .modifier(active: SwapModifier(progress: 0, direction: 1), identity: SwapModifier(progress: 1, direction: 1)),
@@ -37,10 +39,11 @@ private struct SwapModifier: ViewModifier {
 private struct CardContent: View {
     var card: ClaudeCard
     var hovering: Bool
+    var close: (() -> Void)?
     @State private var appeared = SnapshotMode.isActive
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(card.title)
@@ -82,8 +85,17 @@ private struct CardContent: View {
                 .scaleEffect(hovering ? 1 : 0.5)
                 .opacity(hovering ? 1 : 0)
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: hovering)
+            if let close {
+                CardCloseButton(prominent: hovering, action: close)
+                    .scaleEffect(appeared ? 1 : 0.3)
+                    .rotationEffect(.degrees(appeared ? 0 : -90))
+                    .opacity(appeared ? 1 : 0)
+                    .animation(.spring(response: 0.42, dampingFraction: 0.68).delay(0.36), value: appeared)
+            }
         }
-        .padding(.horizontal, 20)
+        .padding(.leading, 20)
+        // The 24 pt buttons are centred right under the 16 pt status of the ear above.
+        .padding(.trailing, ClaudeCardStatus.trailing + ClaudeCardStatus.glyph / 2 - 12)
         .padding(.bottom, 4)
         .onAppear { appeared = true }
         .help(help)
@@ -102,6 +114,36 @@ private struct CardContent: View {
         case .needsInput: return "Claude attend votre réponse."
         case .permission: return "Claude demande votre accord."
         }
+    }
+}
+
+/// Small cross at the end of a card. Quiet until the pointer reaches the island; under the
+/// pointer it lights up and gives a quarter turn.
+private struct CardCloseButton: View {
+    var prominent: Bool
+    var action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundStyle(.white.opacity(hovering ? 1 : (prominent ? 0.75 : 0.45)))
+                .rotationEffect(.degrees(hovering ? 90 : 0))
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(.white.opacity(hovering ? 0.26 : (prominent ? 0.12 : 0.07))))
+                .scaleEffect(hovering ? 1.08 : 1)
+                // Easier to hit than it looks.
+                .padding(4)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleButtonStyle(scale: 0.8))
+        .padding(-4)
+        .onHover { hovering = $0 }
+        .animation(.spring(response: 0.32, dampingFraction: 0.62), value: hovering)
+        .animation(.easeOut(duration: 0.18), value: prominent)
+        .help("Fermer sans répondre")
+        .accessibilityLabel("Fermer l'annonce")
     }
 }
 
@@ -134,6 +176,9 @@ struct ClaudeCardMark: View {
 /// Right ear: a check that draws itself (finished), or what Claude waits for, and how
 /// many more cards follow.
 struct ClaudeCardStatus: View {
+    static let trailing: CGFloat = 12
+    static let glyph: CGFloat = 16
+
     var kind: ClaudeCard.Kind
     var queued: Int
 
@@ -186,7 +231,7 @@ private struct DrawnCheck: View {
                 .scaleEffect(checked ? 1 : 0.2)
                 .opacity(checked ? 1 : 0)
         }
-        .frame(width: 16, height: 16)
+        .frame(width: ClaudeCardStatus.glyph, height: ClaudeCardStatus.glyph)
         .scaleEffect(checked ? 1 : 0.9)
         .onAppear {
             withAnimation(.easeInOut(duration: 0.45).delay(0.3)) { progress = 1 }
@@ -206,6 +251,7 @@ private struct WaitingGlyph: View {
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(ClaudeView.tint)
             .symbolEffect(.bounce, value: nudge)
+            .frame(width: ClaudeCardStatus.glyph)
             .scaleEffect(appeared ? 1 : 0.3)
             .opacity(appeared ? 1 : 0)
             .task {

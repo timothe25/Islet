@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 1.7.0
+
+- **Jeu** (nouvel onglet) : *Crabe Express*, une course sans fin en pixel art à travers la forêt amazonienne. Espace ou ↑ pour sauter (appui court : petit saut), ↓ pour s'aplatir sous les aras ou plonger, ← → pour bouger. Les fleurs ramassées s'additionnent d'une partie à l'autre et débloquent cinq autres crabes : Fougère, Lagon, Orchidée, Soleil et Luciole. Le jour laisse place au couchant puis à la nuit. Échap met en pause, puis referme l'île. Rien ne tourne hors d'une partie : le jeu se met en pause dès qu'on change d'onglet, d'app ou qu'on ferme l'île, et le clavier est aussitôt rendu. Seuls le record, les fleurs et le crabe choisi sont enregistrés.
+- **Annonces de Claude** : une croix les ferme sans y répondre. Une demande d'autorisation de l'onglet Claude y reste en attente ; celle de Claude Code repart dans son terminal. Réglages › Notifications › Claude dans l'encoche.
+- **YouTube** : Réglages › Activités › Vidéos YouTube, pour regarder une vidéo dans le navigateur sans que l'île s'anime. La musique et les autres apps restent affichées.
+- **Modèles de Claude** : Fable 5.2, Opus 5.6 (par défaut), Sonnet 5.6 et Haiku 5.5. Opus 5.5 et Sonnet 5.5 restent disponibles.
+
 ## 1.6.0
 
 - **Tous les lecteurs** : en plus de Musique et Spotify, l'île affiche et pilote Deezer, YouTube, SoundCloud… dans Safari, Chrome, Arc ou leurs apps, VLC, Podcasts : même lecteur, même pochette (au format réel, vidéos en 16:9), mêmes commandes et barre de progression. macOS 15.4 réservant le « En cours de lecture » aux processus Apple, un petit assistant (`MediaBridge.dylib`, chargé par le `perl` du système) le lit pour Islet : sans autorisation, sans réseau, sans scrutation (0 % CPU au repos), et il s'arrête avec Islet. Réglages › Activités › Autres lecteurs.

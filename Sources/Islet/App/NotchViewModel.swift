@@ -9,7 +9,7 @@ final class NotchViewModel: ObservableObject {
     enum Status: Equatable { case closed, peeking, open }
 
     enum Tab: String, CaseIterable, Identifiable {
-        case home, notifications, timer, controls, notes, shelf, capture, claude
+        case home, notifications, timer, controls, notes, shelf, capture, claude, game
         var id: Self { self }
         /// Pages that need more height: the island stretches when they show.
         var isTall: Bool { self == .notes || self == .claude }
@@ -23,6 +23,7 @@ final class NotchViewModel: ObservableObject {
             case .capture: "Capture"
             case .claude: "Claude"
             case .controls: "Contrôles"
+            case .game: "Jeu"
             }
         }
         var symbol: String {
@@ -35,6 +36,7 @@ final class NotchViewModel: ObservableObject {
             case .capture: "camera.viewfinder"
             case .claude: "sparkle"
             case .controls: "slider.vertical.3"
+            case .game: "gamecontroller.fill"
             }
         }
     }
@@ -127,6 +129,9 @@ final class NotchViewModel: ObservableObject {
     @Published private(set) var expandedMounted = false
     /// Drives the open content's opacity: everything fades together, on one curve.
     @Published private(set) var expandedVisible = false
+    /// The open page is drawn back into the camera while it fades (the game: a bright
+    /// picture that just fades at once would seem to be cut off).
+    @Published private(set) var expandedPouringOut = false
     /// Scale the open content starts from, so its width matches the island's width at the
     /// moment it starts to open (then both grow on the same spring).
     @Published private(set) var openOriginScale: CGFloat = 0.5
@@ -163,6 +168,7 @@ final class NotchViewModel: ObservableObject {
     let colorPicker = ColorPickerService()
     let claudeDesktop = ClaudeDesktopWatcher()
     let claudeCode = ClaudeCodeBridge()
+    let game = GameService()
 
     var openSettings: (() -> Void)?
     /// Lets the panel take / release keyboard focus (set by the window controller).
@@ -215,6 +221,7 @@ final class NotchViewModel: ObservableObject {
             case .capture: theme.showCaptureTab || capture.isRecording || !capture.recents.isEmpty && tab == .capture
             case .claude: theme.showClaudeTab || self.tab == .claude || !claudeCode.pending.isEmpty
             case .controls: theme.showControlsTab || self.tab == .controls
+            case .game: theme.showGameTab || self.tab == .game
             }
         }
     }
@@ -341,9 +348,11 @@ final class NotchViewModel: ObservableObject {
         // Usually already mounted (pre-warmed on hover); otherwise `IslandGrowth` animates
         // from its first appearance.
         expandedMounted = true
+        game.thaw()
         withAnimation(.islandOpen) {
             status = .open
             expandedGrown = true
+            expandedPouringOut = false
             compact = baseCompact()
         }
         withAnimation(.easeOut(duration: 0.22).delay(0.03)) { expandedVisible = true }
@@ -355,6 +364,8 @@ final class NotchViewModel: ObservableObject {
     /// opening only has to animate.
     func prewarm() {
         guard status != .open, !lock.isLocked else { return }
+        // Still on its way out: the page comes back whole, not shrunk.
+        if expandedPouringOut { return }
         unmountTask?.cancel()
         if !expandedMounted {
             expandedGrown = false
@@ -390,12 +401,16 @@ final class NotchViewModel: ObservableObject {
         #if DEBUG
         if debugKeepOpen { return }
         #endif
-        endComposing()
         // Content leaves first (fast), the shape follows; the open layout is unmounted
-        // once invisible.
-        withAnimation(.easeOut(duration: 0.12)) { expandedVisible = false }
-        withAnimation(.islandClose) {
+        // once invisible. The game stays longer: whole, it is swallowed by the camera,
+        // and only fades once almost in.
+        let pours = tab == .game
+        if pours { game.freeze() }
+        endComposing()
+        withAnimation(pours ? .easeIn(duration: 0.2).delay(0.16) : .easeOut(duration: 0.12)) { expandedVisible = false }
+        withAnimation(pours ? .islandSwallow : .islandClose) {
             status = .closed
+            expandedPouringOut = pours && !AnimationTuning.reduceMotion
             if tab == .shelf && shelf.items.isEmpty { tab = .home }
             // Activities that only show while closed (Claude at work) come back with the shape.
             let next = targetCompact()
@@ -406,10 +421,12 @@ final class NotchViewModel: ObservableObject {
         }
         notes.endSession()
         unmountTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(160))
+            try? await Task.sleep(for: .milliseconds(pours ? 560 : 160))
             guard let self, !Task.isCancelled, self.status != .open else { return }
             self.expandedMounted = false
             self.expandedGrown = false
+            self.expandedPouringOut = false
+            self.game.thaw()
         }
     }
 
@@ -604,6 +621,28 @@ final class NotchViewModel: ObservableObject {
         }
     }
 
+    /// The Claude tab's permission request whose card was closed: it still waits in the tab.
+    private var dismissedPermission: String?
+
+    /// The cross on a Claude card: puts it away without answering. The next queued card, if
+    /// any, takes its place.
+    func dismissClaudeCard() {
+        guard status != .open, case .claudeCard(let card) = compact else { return }
+        if Preferences.bool(Preferences.Key.hapticFeedback) {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        if case .claudeCard = transient {
+            transientTask?.cancel()
+            if showNextClaudeCard() { return }
+            transient = nil
+        } else if case .islet = card.source {
+            dismissedPermission = claude.permission?.id
+        } else if let pending = claudeCode.pending.first {
+            claudeCode.dismiss(pending)
+        }
+        recomputeCompact()
+    }
+
     // MARK: - Eyedropper
 
     /// Picks a colour on screen. The island first gets out of the way if it is open.
@@ -640,6 +679,31 @@ final class NotchViewModel: ObservableObject {
         } else {
             open(tab: .notes)
         }
+    }
+
+    // MARK: - Game
+
+    /// The game plays with the keyboard: the panel takes it, only on a click of the user
+    /// (its tab, or the game itself), and gives it back when they leave.
+    func focusGame() {
+        guard status == .open, tab == .game else { return }
+        beginComposing()
+        game.takeKeyboard?()
+    }
+
+    /// Nothing runs unless the game is on screen: leaving its tab or closing the island
+    /// pauses it, and hands the keyboard back.
+    private func wireGame() {
+        $tab.dropFirst().removeDuplicates()
+            .sink { [weak self] next in
+                guard let self, self.tab == .game, next != .game else { return }
+                self.game.pause()
+                self.endComposing()
+            }
+            .store(in: &cancellables)
+        $status.removeDuplicates()
+            .sink { [weak self] status in if status != .open { self?.game.pause() } }
+            .store(in: &cancellables)
     }
 
     // MARK: - Keyboard (replies, notes)
@@ -922,6 +986,8 @@ final class NotchViewModel: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
 
+        wireGame()
+
         colorPicker.onPicked = { [weak self] picked in self?.colorPicked(picked) }
 
         calendar.onUpcoming = { [weak self] event in
@@ -950,6 +1016,8 @@ final class NotchViewModel: ObservableObject {
                 expandedVisible = false
                 expandedMounted = false
                 expandedGrown = false
+                expandedPouringOut = false
+                game.thaw()
                 transientTask?.cancel()
                 transient = nil
                 compact = baseCompact()
@@ -1005,7 +1073,7 @@ final class NotchViewModel: ObservableObject {
         case .preparing, .capturing: return .idle
         case .idle: break
         }
-        if let request = claude.permission, status != .open {
+        if let request = claude.permission, request.id != dismissedPermission, status != .open {
             return .claudeCard(ClaudeCard(id: "permission-\(request.id)", source: .islet, kind: .permission,
                                           title: request.title, detail: request.reason ?? request.detail, project: nil))
         }
@@ -1109,6 +1177,8 @@ extension Animation {
     static var islandOpen: Animation { AnimationTuning.spring(response: 0.42, damping: 0.8) }
     /// Critically damped: closing should feel quick and settled.
     static var islandClose: Animation { AnimationTuning.spring(response: 0.36, damping: 1) }
+    /// Closing on the game: a little slower, for the eye to follow it into the camera.
+    static var islandSwallow: Animation { AnimationTuning.spring(response: 0.46, damping: 1) }
     static var islandHover: Animation { AnimationTuning.spring(response: 0.3, damping: 0.68) }
     static var islandActivity: Animation { AnimationTuning.spring(response: 0.4, damping: 0.8) }
     static var islandSettle: Animation { AnimationTuning.spring(response: 0.5, damping: 0.95) }

@@ -45,6 +45,9 @@ struct ExpandedView: View {
                 case .controls:
                     ControlsView(vm: vm, volume: vm.volume, brightness: vm.brightness, picker: vm.colorPicker)
                         .transition(Self.page(.islandSlide(.trailing)))
+                case .game:
+                    GameView(vm: vm, game: vm.game)
+                        .transition(Self.page(.islandSlide(.trailing)))
                 }
                 }
             }
@@ -92,6 +95,7 @@ private struct HeaderView: View {
                 tabs(showTitle: false, padding: 6)
                 tabs(showTitle: false, padding: 4.5)
                 tabs(showTitle: false, padding: 3, spacing: 1)
+                tabs(showTitle: false, padding: 1.5, spacing: 0)
             }
             .frame(width: max(region - Self.tabMargin * 2, 0))
             .frame(width: region)
@@ -123,6 +127,7 @@ private struct HeaderView: View {
         TabSwitcher(tab: $vm.tab, tabs: vm.visibleTabs, shelfCount: shelf.items.count, timerActive: timer.isActive,
                     unread: notifications.unreadCount, recording: capture.isRecording,
                     claude: claude.permission != nil || !vm.claudeCode.pending.isEmpty ? .waiting : (claude.isBusy ? .working : nil),
+                    onChoose: { if $0 == .game { vm.game.wantsKeyboard = true } },
                     showTitle: showTitle, itemPadding: padding, itemSpacing: spacing)
             .fixedSize()
     }
@@ -157,6 +162,8 @@ private struct TabSwitcher: View {
     var recording: Bool
     /// Claude works (or waits for the user) in its tab.
     var claude: ClaudeDot?
+    /// A tab was clicked (just before it shows).
+    var onChoose: (NotchViewModel.Tab) -> Void = { _ in }
     var showTitle: Bool
     var itemPadding: CGFloat = 8
     var itemSpacing: CGFloat = 2
@@ -170,12 +177,15 @@ private struct TabSwitcher: View {
                 let selected = tab == item
                 Button {
                     // The island stretches to and from the taller Notes page on the opening spring.
+                    onChoose(item)
                     let stretches = item.isTall != tab.isTall
                     withAnimation(stretches ? .islandOpen : .spring(response: 0.36, dampingFraction: 0.84)) { tab = item }
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: item.symbol)
-                            .font(.system(size: 10, weight: .bold))
+                            // The gamepad is drawn much wider than the other symbols.
+                            .font(.system(size: item == .game ? 8 : 10, weight: .bold))
+                            .frame(width: 14)
                         if selected && showTitle {
                             Text(item.title)
                                 .font(.system(size: 11, weight: .semibold))

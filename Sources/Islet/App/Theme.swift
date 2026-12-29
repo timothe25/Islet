@@ -117,6 +117,7 @@ struct IslandTheme: Equatable {
     var showNotesTab = true
     var showClaudeTab = true
     var showControlsTab = true
+    var showGameTab = true
     /// Order of the open island's tabs, as arranged in Settings.
     var tabOrder: [NotchViewModel.Tab] = NotchViewModel.Tab.allCases
     var systemIsDark = true
@@ -232,6 +233,7 @@ final class ThemeStore: ObservableObject {
         theme.showNotesTab = defaults.bool(forKey: Preferences.Key.showNotesTab)
         theme.showClaudeTab = defaults.bool(forKey: Preferences.Key.showClaudeTab)
         theme.showControlsTab = defaults.bool(forKey: Preferences.Key.showControlsTab)
+        theme.showGameTab = defaults.bool(forKey: Preferences.Key.showGameTab)
         theme.tabOrder = Preferences.tabOrder()
         theme.systemIsDark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) != .aqua
         theme.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion

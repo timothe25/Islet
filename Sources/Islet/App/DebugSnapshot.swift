@@ -101,6 +101,31 @@ enum DebugSnapshot {
         render(vm, name: "38-claude-attachments", into: directory)
         vm.claude.debugInjectAttachments([])
 
+        // Closed island: a Claude card with its close button.
+        let card = ClaudeCard(id: "demo", source: .islet, kind: .finished, title: "Résumé du rapport",
+                              detail: "Trois points à retenir, et une question à trancher.", project: "Islet")
+        vm.debugForce(status: .closed, compact: .claudeCard(card), tab: .home)
+        render(vm, name: "40-claude-card", into: directory)
+        vm.debugForce(status: .peeking, compact: .claudeCard(card), tab: .home)
+        render(vm, name: "41-claude-card-hover", into: directory)
+
+        // Game: start, three hours of the day, over.
+        vm.game.isSelfTest = true
+        vm.game.debugSet(phase: .ready, engine: GameEngine(seed: 3), best: 412, bank: 52, skin: .lagoon)
+        vm.debugForce(status: .open, compact: .idle, tab: .game)
+        render(vm, name: "42-game-ready", into: directory)
+        for (index, score) in [60, 190, 380].enumerated() {
+            vm.game.debugSet(phase: .running, engine: GameSelfTest.played(to: score), best: 412, skin: [.red, .fern, .firefly][index])
+            render(vm, name: "43-game-play-\(index)", into: directory)
+        }
+        vm.game.debugSet(phase: .over, engine: GameSelfTest.played(to: 430, thenCrash: true), best: 431, beatsBest: true,
+                         bank: 150, skin: .sun, newcomer: .sun)
+        render(vm, name: "44-game-over", into: directory)
+        vm.themeStore.debugSet({ var theme = IslandTheme(); theme.size = .compact; theme.appearance = .light; return theme }())
+        vm.game.debugSet(phase: .paused, engine: GameSelfTest.played(to: 90), best: 412, skin: .orchid)
+        render(vm, name: "45-game-paused-compact-light", into: directory)
+        vm.themeStore.debugSet(IslandTheme())
+
         let cards = ImageRenderer(content: NotificationsView.debugCards(vm.notifications))
         cards.scale = 2
         if let image = cards.nsImage, let tiff = image.tiffRepresentation,

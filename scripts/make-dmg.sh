@@ -80,6 +80,8 @@ SetFile -a C "$MOUNT"
 rm -rf "$MOUNT/.fseventsd"
 sync
 hdiutil detach -quiet "$MOUNT"
+# Already detached: the exit trap must not try again (its failure would fail the script).
+MOUNT=""
 
 echo "▸ Compressing…"
 rm -f "$DMG"

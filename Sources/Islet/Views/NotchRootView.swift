@@ -49,6 +49,12 @@ struct NotchRootView: View {
         }
     }
 
+    /// Height rather than width: the page keeps its margins inside the shape all the way,
+    /// never cut by its bottom edge, and ends up narrower than the camera.
+    private var pouredScale: CGFloat {
+        min(vm.islandSize.height / (vm.notch.size.height + vm.openContentHeight), 1)
+    }
+
     /// Both layouts are driven by explicit opacity on a single curve each, instead of
     /// SwiftUI transitions: AppKit-backed views and Liquid Glass don't follow transition
     /// modifiers (blur, removal snapshots), which made some elements arrive or leave
@@ -73,7 +79,8 @@ struct NotchRootView: View {
                 .environment(\.islandTheme, closedTheme)
 
             if vm.expandedMounted {
-                IslandGrowth(from: vm.openOriginScale, grown: vm.expandedGrown) {
+                IslandGrowth(from: vm.openOriginScale, grown: vm.expandedGrown,
+                             out: vm.expandedPouringOut ? pouredScale : 1) {
                     ExpandedView(vm: vm)
                 }
                     // 0.001 rather than 0 while pre-warmed: fully transparent views may be
@@ -145,17 +152,20 @@ private struct GlowBorder: View {
 /// Grows the open content from the island's starting width to full size, anchored on the
 /// camera, with the same spring as the shape: the content's width equals the island's at
 /// every frame, so the layout seems to be poured out of the notch. Only opening animates
-/// this; on close the content keeps its size and simply fades (the shape covers it).
+/// this; on close the content keeps its size and simply fades (the shape covers it),
+/// except the game, which shrinks back with the shape (`out`).
 private struct IslandGrowth<Content: View>: View {
     var from: CGFloat
     /// Driven by the view model, inside the same transaction as the shape.
     var grown: Bool
+    var out: CGFloat
     @ViewBuilder var content: Content
     @State private var shown = false
 
     var body: some View {
         content
             .scaleEffect(shown ? 1 : from, anchor: .top)
+            .scaleEffect(out, anchor: .top)
             .onAppear {
                 // Mounted at the moment of opening (not pre-warmed): animate from here.
                 if grown { withAnimation(.islandOpen) { shown = true } }
@@ -212,7 +222,8 @@ struct CompactView: View {
             if case .claudeCard(let card) = vm.compact {
                 // Clear of the camera: its first line (and the project pill) sits a few
                 // points under the notch's bottom edge, never behind it.
-                ClaudeCardView(card: card, hovering: vm.status == .peeking)
+                ClaudeCardView(card: card, hovering: vm.status == .peeking,
+                               close: Preferences.bool(Preferences.Key.claudeCardClose) ? { vm.dismissClaudeCard() } : nil)
                     .padding(.top, height + 5)
                     .frame(width: vm.notch.size.width + side * 2)
             }
@@ -438,7 +449,7 @@ struct CompactView: View {
             EmptyView()
         case .claudeCard(let card):
             ClaudeCardStatus(kind: card.kind, queued: card.queued)
-                .padding(.trailing, 12)
+                .padding(.trailing, ClaudeCardStatus.trailing)
         case .claudeWorking:
             ThinkingDots(color: .white, size: 4)
                 .padding(.trailing, 12)

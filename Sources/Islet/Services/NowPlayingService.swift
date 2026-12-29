@@ -129,6 +129,13 @@ final class NowPlayingService: ObservableObject {
     }
 
     private func updateBridge() {
+        let hides = !Preferences.bool(Preferences.Key.showYouTube)
+        if hides != hidesYouTube {
+            hidesYouTube = hides
+            resetVideoFilter()
+            // Sends the current player again, with its picture: shown or hidden at once.
+            bridge.send(.refresh)
+        }
         bridge.setEnabled(Preferences.bool(Preferences.Key.showMedia) && Preferences.bool(Preferences.Key.otherPlayers))
     }
 
@@ -254,6 +261,16 @@ final class NowPlayingService: ObservableObject {
         // Music and Spotify come through their own, richer channel.
         if let state, Player(rawValue: state.bundleID) != nil { return }
         systemState = state
+        if hidesYouTube, let state, Self.isBrowser(state.bundleID) {
+            filterVideo(state)
+            return
+        }
+        held = nil
+        heldTask?.cancel()
+        showSystem(state)
+    }
+
+    private func showSystem(_ state: NowPlayingBridge.State?) {
         guard let state else {
             if case .system = source {
                 clear()
@@ -281,6 +298,74 @@ final class NowPlayingService: ObservableObject {
             artworkTrackID = artworkKey
             setArtwork(nil, accent: .white)
         }
+    }
+
+    // MARK: - YouTube filter
+
+    // macOS tells which browser plays, not which site. YouTube gives its videos a
+    // video-shaped thumbnail (music services: a square cover), so that's what decides.
+    // Until the thumbnail is there the player is held back: the island must not flash.
+
+    private var hidesYouTube = false
+    private var isVideo: [String: Bool] = [:]
+    private var held: NowPlayingBridge.State?
+    private var heldTask: Task<Void, Never>?
+
+    private static let browsers = [
+        "com.apple.Safari", "com.apple.WebKit", "com.google.Chrome", "org.chromium", "company.thebrowser", "org.mozilla",
+        "com.microsoft.edgemac", "com.brave.Browser", "com.operasoftware", "com.vivaldi", "app.zen-browser",
+        "com.kagi.kagimacOS", "com.duckduckgo.macos", "com.openai.atlas", "ai.perplexity.comet",
+    ]
+
+    private static func isBrowser(_ bundleID: String) -> Bool {
+        browsers.contains { bundleID.hasPrefix($0) } || appName(for: bundleID) == "YouTube"
+    }
+
+    private func resetVideoFilter() {
+        isVideo.removeAll()
+        held = nil
+        heldTask?.cancel()
+    }
+
+    private func filterVideo(_ incoming: NowPlayingBridge.State) {
+        var state = incoming
+        let key = "\(state.bundleID)|\(state.title)|\(state.artist)"
+        // The picture only travels once: keep it with the state on hold.
+        if state.artwork == nil, let held, held.artworkID == state.artworkID { state.artwork = held.artwork }
+        if isVideo.count > 60 { isVideo.removeAll() }
+
+        if state.title.hasSuffix("- YouTube") || Self.appName(for: state.bundleID) == "YouTube" {
+            isVideo[key] = true
+        } else if let data = state.artwork {
+            held = state
+            heldTask?.cancel()
+            heldTask = Task { [weak self] in
+                let wide = await Task.detached(priority: .userInitiated) { ArtworkProcessor.isVideoShaped(data) }.value
+                guard let self, !Task.isCancelled else { return }
+                self.isVideo[key] = wide
+                self.settle(state, isVideo: wide)
+            }
+            return
+        }
+        if let known = isVideo[key] {
+            settle(state, isVideo: known)
+            return
+        }
+        // No thumbnail yet. If none comes, it isn't YouTube.
+        held = state
+        heldTask?.cancel()
+        heldTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self, !Task.isCancelled else { return }
+            self.isVideo[key] = false
+            self.settle(state, isVideo: false)
+        }
+    }
+
+    private func settle(_ state: NowPlayingBridge.State, isVideo: Bool) {
+        heldTask?.cancel()
+        held = nil
+        showSystem(isVideo ? nil : state)
     }
 
     // MARK: - Notifications
@@ -442,6 +527,12 @@ final class NowPlayingService: ObservableObject {
 
 #if DEBUG
 extension NowPlayingService {
+    /// Self-test: a state as the system's Now Playing would report it.
+    func debugSystem(_ state: NowPlayingBridge.State?, hidesYouTube: Bool) {
+        self.hidesYouTube = hidesYouTube
+        handleSystem(state)
+    }
+
     /// Used by the `--snapshot` developer mode only.
     func debugInject(track: Track, artwork: NSImage?, accent: NSColor, playing: Bool, position: TimeInterval) {
         source = .scripted(.music)
@@ -459,6 +550,13 @@ enum ArtworkProcessor {
     struct Result: @unchecked Sendable {
         let image: NSImage
         let accent: NSColor
+    }
+
+    /// A 16:9 thumbnail (or a vertical one, for short videos), black bars aside.
+    static func isVideoShaped(_ data: Data) -> Bool {
+        guard let size = process(data)?.image.size, size.width > 0, size.height > 0 else { return false }
+        let ratio = size.width / size.height
+        return ratio >= 1.5 || ratio <= 0.7
     }
 
     static func process(_ data: Data) -> Result? {

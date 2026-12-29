@@ -7,6 +7,8 @@ enum Preferences {
         static let showTrackPeek = "showTrackPeek"
         /// Players other than Music and Spotify (browsers, Deezer…), via the system's Now Playing.
         static let otherPlayers = "otherPlayers"
+        /// YouTube videos playing in a browser show in the island.
+        static let showYouTube = "showYouTube"
         static let notifications = "notificationsEnabled"
         static let showNotificationPeek = "showNotificationPeek"
         static let showVolumeHUD = "showVolumeHUD"
@@ -56,10 +58,18 @@ enum Preferences {
         static let claudeCodeApprovals = "claudeCodeApprovals"
         /// The closed island shows when Claude Code is working.
         static let claudeCodeActivity = "claudeCodeActivity"
+        /// A close button on the Claude cards of the closed island.
+        static let claudeCardClose = "claudeCardClose"
 
         /// ⌃⌥C opens the eyedropper from any app.
         static let colorPickerShortcut = "colorPickerShortcut"
         static let showControlsTab = "showControlsTab"
+
+        // Game
+        static let showGameTab = "showGameTab"
+        static let gameBest = "gameBestScore"
+        static let gameFlowers = "gameButtons"
+        static let gameSkin = "gameSkin"
 
         // Notes
         static let quickNoteShortcut = "quickNoteShortcut"
@@ -77,6 +87,7 @@ enum Preferences {
             Key.showMedia: true,
             Key.showTrackPeek: true,
             Key.otherPlayers: true,
+            Key.showYouTube: true,
             Key.notifications: true,
             Key.showNotificationPeek: true,
             Key.showVolumeHUD: true,
@@ -104,6 +115,7 @@ enum Preferences {
             Key.showNotesTab: true,
             Key.showClaudeTab: true,
             Key.showControlsTab: true,
+            Key.showGameTab: true,
             Key.colorPickerShortcut: true,
             Key.claudeModel: ClaudeService.Model.opus.rawValue,
             Key.claudeEffort: ClaudeService.Effort.low.rawValue,
@@ -113,6 +125,7 @@ enum Preferences {
             Key.claudeCodeEnabled: false,
             Key.claudeCodeApprovals: true,
             Key.claudeCodeActivity: true,
+            Key.claudeCardClose: true,
             Key.quickNoteShortcut: QuickNoteShortcut.controlOptionN.rawValue,
             Key.captureDelay: 0,
             Key.captureToClipboard: false,
